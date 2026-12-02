@@ -107,16 +107,18 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Install the Tauri CLI at the repo root (Gradle looks for it there)
+        run: npm install --no-audit --no-fund
       - name: Generate and patch the Android project
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          npm exec --prefix app -- tauri android init --ci --skip-targets-install
+          npx tauri android init --ci --skip-targets-install
           node android/patch-android-project.mjs
       - name: Build APK (64-bit and 32-bit ARM)
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          npm exec --prefix app -- tauri android build --apk --ci --target aarch64 --target armv7
+          npx tauri android build --apk --ci --target aarch64 --target armv7
       - name: Sign
         run: |
           set -e
