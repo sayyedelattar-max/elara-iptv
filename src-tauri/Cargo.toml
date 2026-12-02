@@ -1,0 +1,22 @@
+[package]
+name = "tally-app"
+version = "0.1.0"
+edition = "2024"
+description = "Tally IPTV player (desktop shell)"
+
+[lib]
+name = "tally_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tally-core = { path = "../crates/tally-core" }
+
+# Windows keeps playlist passwords in the Credential Manager; everywhere else (Android TV) see src/secrets.rs.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }

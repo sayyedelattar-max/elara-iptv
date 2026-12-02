@@ -1,0 +1,137 @@
+/* Design tokens and shared building blocks.
+   Principles: neutral dark chrome so the artwork carries the colour; one accent used for
+   focus and primary actions; large, obvious focus states (remote and keyboard first);
+   logical properties everywhere so Arabic / RTL is a mirror, not a rewrite. */
+
+:root {
+  --bg: #0e0f11;
+  --surface: #16181b;
+  --surface-2: #1d2024;
+  --surface-3: #272b30;
+  --line: #2a2e33;
+  --line-2: #3b4047;
+  --text: #eceeef;
+  --muted: #9aa1a9;
+  --accent: #f4f4f0;
+  --on-accent: #0e0f11;
+  --live: #ef5b5b;
+  --radius: 14px;
+  --rail: 96px;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'IBM Plex Sans Arabic', sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, 'IBM Plex Sans Arabic', sans-serif;
+  --font-mono: var(--font-ui);
+  color-scheme: dark;
+}
+[data-accent='teal'] { --accent: #4fc3a8; --on-accent: #06130f; }
+[data-accent='violet'] { --accent: #b3a8ff; --on-accent: #120d2b; }
+[data-accent='amber'] { --accent: #f2b13c; --on-accent: #1a1204; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
+input, select { font: inherit; color: inherit; }
+:focus { outline: none; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+::selection { background: var(--accent); color: var(--on-accent); }
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+
+.mono { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.display { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
+
+/* ---------- app shell ---------- */
+.app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 32px 40px; }
+.view-fill { height: 100%; }
+@media (max-width: 760px) {
+  .main { padding: 4px 16px 24px; }
+}
+
+/* ---------- controls ---------- */
+/* Filled, borderless, pill-shaped: controls read as part of the surface, not as boxes on it. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent);
+  font-weight: 600; font-size: 14px; white-space: nowrap; transition: background 0.15s, transform 0.15s;
+}
+.btn:hover { background: color-mix(in srgb, var(--text) 17%, transparent); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.4; pointer-events: none; }
+.btn.primary { background: var(--text); color: var(--bg); }
+.btn.primary:hover { background: var(--text); filter: brightness(0.92); }
+.btn.square { width: 42px; padding: 0; }
+.btn.on { background: color-mix(in srgb, var(--text) 24%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 55%, transparent); }
+.btn.danger:hover { background: color-mix(in srgb, var(--live) 25%, transparent); color: var(--live); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 16px;
+  border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); white-space: nowrap; font-weight: 500;
+  transition: background 0.15s, color 0.15s;
+}
+.chip:hover { color: var(--text); background: color-mix(in srgb, var(--text) 14%, transparent); }
+.chip.on { background: var(--text); color: var(--bg); font-weight: 600; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 4px 8px; margin-inline: -4px; }
+
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.seg button { min-height: 36px; padding: 0 16px; border-radius: 999px; color: var(--muted); font-weight: 500; font-size: 14px; transition: background 0.15s, color 0.15s; }
+.seg button.on { background: color-mix(in srgb, var(--text) 18%, transparent); color: var(--text); font-weight: 600; }
+.seg button:hover:not(.on) { color: var(--text); }
+
+.field {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px;
+  background: color-mix(in srgb, var(--text) 8%, transparent); border: 0; border-radius: 999px; color: var(--muted);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.field input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); }
+.field input::placeholder { color: var(--muted); }
+.field:focus-within { background: color-mix(in srgb, var(--text) 13%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 45%, transparent); }
+.field input:focus-visible { outline: none; }
+
+.tag { font-size: 12px; font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); flex: none; }
+.pill { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 14%, transparent); font-size: 12px; font-weight: 600; }
+.bar { height: 3px; background: color-mix(in srgb, currentColor 22%, transparent); border-radius: 2px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: currentColor; }
+
+/* ---------- cards ---------- */
+.card { display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius); transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.card .frame { position: relative; border-radius: var(--radius); overflow: hidden; }
+.card:hover, .card:focus-visible { transform: scale(1.04); }
+.card:focus-visible { outline: none; }
+.card:hover .frame, .card:focus-visible .frame { box-shadow: 0 22px 40px -14px rgb(0 0 0 / 0.7); }
+.card .cap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card .cap b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .cap span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .frame .bar { position: absolute; inset-inline: 0; bottom: 0; border-radius: 0; color: var(--text); }
+
+.row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 36px 0 14px; }
+.row-head h2 { font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: -0.01em; }
+.scroller { display: flex; gap: 16px; overflow-x: auto; padding: 8px 6px 14px; margin-inline: -6px; scroll-snap-type: x proximity; }
+.scroller > * { scroll-snap-align: start; flex: none; }
+
+.toast {
+  position: fixed; inset-inline: 0; bottom: 28px; margin-inline: auto; width: max-content; max-width: 90vw;
+  padding: 12px 20px; background: var(--text); color: var(--bg); border-radius: var(--radius); font-weight: 500; z-index: 100;
+}
+.empty { padding: 48px 16px; color: var(--muted); text-align: center; }
+
+/* ---------- Android TV ---------- */
+/* Keep clear of the screen edges (older TVs crop them), no touch artefacts, a stronger focus ring for 3 m viewing. */
+html[data-tv] { --safe-x: 3.5vw; --safe-y: 2.5vh; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+html[data-tv] .app { padding: var(--safe-y) var(--safe-x); }
+html[data-tv] .rp .top, html[data-tv] .rp .bottom { padding-inline: max(28px, var(--safe-x)); }
+html[data-tv] :focus-visible { outline-width: 4px; outline-offset: 4px; }
+html[data-tv] * { cursor: none; }
