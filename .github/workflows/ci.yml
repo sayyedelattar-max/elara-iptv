@@ -81,6 +81,8 @@ jobs:
   # Signing: add repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS to keep
   # one signing key (needed so a new build installs over the old one). Without them a throw-away key is made.
   android:
+    # the old WebView-based build: needs Android 7+, kept for manual runs only
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     needs: [core, app]
     env:
@@ -142,3 +144,48 @@ jobs:
         with:
           name: elara-android-tv
           path: dist-apk/*.apk
+
+  # Native Android TV app (Kotlin + ExoPlayer), Android 5.0 and newer. Download the `elara-tv-native` artifact.
+  android-tv:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+      - name: Build release APK
+        working-directory: android-tv
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Sign
+        run: |
+          set -e
+          APK=$(find android-tv/app/build/outputs/apk/release -name '*.apk' | head -1)
+          test -n "$APK" || { echo "APK not found"; exit 1; }
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::No signing secrets: using a throw-away key. Uninstall the old app before installing a new build."
+            KS_PASS=elara-temp-pass; KS_ALIAS=elara
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -storepass "$KS_PASS" -keypass "$KS_PASS" \
+              -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Elara IPTV"
+          fi
+          mkdir -p dist-tv
+          "$BT/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" \
+            --out dist-tv/Elara-TV.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs dist-tv/Elara-TV.apk | head -12
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elara-tv-native
+          path: dist-tv/*.apk
