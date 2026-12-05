@@ -22,6 +22,9 @@ interface Screen {
     fun onBack(): Boolean = false
 
     fun onDataChanged() {}
+
+    /** Gets every key first; return true to keep it from the rest of the app (used while moving a channel). */
+    fun onKey(e: android.view.KeyEvent): Boolean = false
 }
 
 object Sys {

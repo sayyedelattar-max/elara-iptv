@@ -18,9 +18,9 @@ fun styledField(a: android.content.Context, hint: String, size: Number = 20): Ed
     et.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(size).toFloat())
     et.setSingleLine(true)
     et.setPadding(u(20), u(14), u(20), u(14))
-    et.background = rr(C.SURFACE2, 14)
+    et.background = glass(14, true)
     et.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-    et.setOnFocusChangeListener { v, f -> v.background = if (f) rr(0x33FFFFFF, 14, 3, C.FOCUS) else rr(C.SURFACE2, 14) }
+    et.setOnFocusChangeListener { v, f -> v.background = if (f) glassFocus(14) else glass(14, true) }
     et.imeOptions = EditorInfo.IME_ACTION_NEXT
     return et
 }

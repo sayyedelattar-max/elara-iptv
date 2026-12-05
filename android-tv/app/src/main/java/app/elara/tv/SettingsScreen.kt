@@ -37,12 +37,61 @@ class SettingRow(a: android.content.Context, title: String, value: String, badge
     }
 
     private fun paint(f: Boolean) {
-        background = if (f) rr(C.FOCUS, 16) else rr(0x14FFFFFF, 16)
-        t.setTextColor(if (f) Color.BLACK else C.TEXT)
-        v.setTextColor(if (f) 0xFF55555E.toInt() else C.MUTED)
+        background = if (f) glassFocus(16) else glass(16)
     }
 
     fun setValue(s: String) { v.text = s }
+
+    /** Left / right on the remote change the value by one step (the OK key goes to the next value). */
+    fun onAdjust(step: (Int) -> Unit) {
+        setOnKeyListener { _, code, e ->
+            if (e.action == android.view.KeyEvent.ACTION_DOWN && (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                step(if (code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                true
+            } else {
+                false
+            }
+        }
+    }
+}
+
+/** A row of colour dots for the tint. */
+class SwatchRow(private val a: android.content.Context, title: String, private var selected: Int, private val onPick: (Int) -> Unit) : LinearLayout(a) {
+    private val dots = ArrayList<View>()
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(u(24), u(12), u(24), u(12))
+        background = glass(16)
+        addView(label(a, title, 20, C.TEXT), lp(0, -2).also { it.weight = 1f })
+        val wrap = LinearLayout(a)
+        wrap.clipChildren = false
+        for (i in Theme.HUES.indices) {
+            val d = View(a)
+            d.isClickable = true
+            d.liftOnFocus(1.25f) { paintDot(i) }
+            d.setOnClickListener { selected = i; dots.indices.forEach { paintDot(it) }; onPick(i) }
+            dots.add(d)
+            paintDot(i)
+            wrap.addView(d, lp(u(34), u(34)).m(7, 0, 7, 0))
+        }
+        addView(wrap)
+    }
+
+    private fun paintDot(i: Int) {
+        val hue = Theme.HUES[i]
+        val fill = if (hue < 0) 0xFF8A8A92.toInt() else android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.55f, 0.92f))
+        val on = i == selected
+        val focused = dots[i].hasFocus()
+        dots[i].background = android.graphics.drawable.GradientDrawable().also {
+            it.shape = android.graphics.drawable.GradientDrawable.OVAL
+            it.setColor(fill)
+            it.setStroke(u(if (focused) 4 else 3), if (focused) C.FOCUS else if (on) C.TEXT else android.graphics.Color.TRANSPARENT)
+        }
+    }
+
+    fun focusSelected() { dots.getOrNull(selected)?.requestFocus() }
 }
 
 class SettingsScreen(private val a: MainActivity) : Screen {
@@ -130,6 +179,49 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         asp.setOnClickListener { Prefs.aspect = (Prefs.aspect + 1) % 3; asp.setValue(L.t("aspect." + Prefs.aspect)) }
         add(asp)
 
+        title(L.t("set.list"))
+        val onOff = { b: Boolean -> L.t(if (b) "common.on" else "common.off") }
+        val merge = SettingRow(a, L.t("set.mergeLines"), onOff(Prefs.mergeLines))
+        merge.setOnClickListener { Prefs.mergeLines = !Prefs.mergeLines; merge.setValue(onOff(Prefs.mergeLines)); listChanged() }
+        add(merge)
+        val fold = SettingRow(a, L.t("set.foldGroups"), onOff(Prefs.foldGroups))
+        fold.setOnClickListener { Prefs.foldGroups = !Prefs.foldGroups; fold.setValue(onOff(Prefs.foldGroups)); listChanged() }
+        add(fold)
+        val sorts = listOf("provider", "az", "mine")
+        val sort = SettingRow(a, L.t("ord.sort"), L.t("ord." + Prefs.sort))
+        val stepSort = { d: Int ->
+            Prefs.sort = sorts[(sorts.indexOf(Prefs.sort) + d + sorts.size) % sorts.size]
+            sort.setValue(L.t("ord." + Prefs.sort)); listChanged()
+        }
+        sort.setOnClickListener { stepSort(1) }
+        sort.onAdjust(stepSort)
+        add(sort)
+        val hid = SettingRow(a, L.t("set.showHidden"), onOff(Prefs.showHidden))
+        hid.setOnClickListener { Prefs.showHidden = !Prefs.showHidden; hid.setValue(onOff(Prefs.showHidden)); listChanged() }
+        add(hid)
+
+        title(L.t("set.appearance"))
+        lateinit var swatches: SwatchRow
+        swatches = SwatchRow(a, L.t("theme.tint"), Theme.HUES.indexOf(Prefs.themeHue).coerceAtLeast(0)) { i ->
+            Prefs.themeHue = Theme.HUES[i]
+            restyleKeepingPlace(swatches)
+        }
+        add(swatches)
+        fun stepper(titleKey: String, names: List<String>, get: () -> Int, set: (Int) -> Unit) {
+            lateinit var row: SettingRow
+            val step = { d: Int ->
+                set((get() + d + names.size) % names.size)
+                restyleKeepingPlace(row)
+            }
+            row = SettingRow(a, L.t(titleKey), L.t(names[get().coerceIn(0, names.size - 1)]))
+            row.setOnClickListener { step(1) }
+            row.onAdjust(step)
+            add(row)
+        }
+        stepper("theme.strength", (0..3).map { "theme.t$it" }, { Prefs.themeTint }, { Prefs.themeTint = it })
+        stepper("theme.brightness", (0..4).map { "theme.l$it" }, { Prefs.themeLevel }, { Prefs.themeLevel = it })
+        stepper("theme.glass", (0..2).map { "theme.g$it" }, { Prefs.themeGlass }, { Prefs.themeGlass = it })
+
         title(L.t("set.about"))
         val ver = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (e: Exception) { "" }
         val mem = Runtime.getRuntime().maxMemory() / (1024 * 1024)
@@ -138,8 +230,33 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         info.setLineSpacing(0f, 1.2f)
         info.setPadding(u(8), 0, 0, 0)
         col.addView(info)
+        val crash = CrashLog.last()
+        if (crash != null) {
+            title(L.t("set.lastError"))
+            val t = label(a, crash, 13, C.MUTED)
+            t.setPadding(u(8), 0, 0, u(8))
+            col.addView(t)
+            val clear = SettingRow(a, L.t("set.clear"), "")
+            clear.setOnClickListener { CrashLog.clear(); rebuild() }
+            add(clear)
+        }
 
-        if (focusedIndex >= 0) col.post { col.getChildAt(focusedIndex.coerceAtMost(col.childCount - 1))?.requestFocus() }
+        val want = if (Resume.focusRow >= 0) Resume.focusRow else focusedIndex
+        Resume.focusRow = -1
+        if (want >= 0) col.post {
+            val c = col.getChildAt(want.coerceAtMost(col.childCount - 1))
+            if (c is SwatchRow) c.focusSelected() else c?.requestFocus()
+        }
+    }
+
+    private fun listChanged() {
+        a.listOptionsChanged()
+    }
+
+    /** Applies the look and rebuilds the app, then puts the remote back on the same row. */
+    private fun restyleKeepingPlace(row: View) {
+        Resume.focusRow = col.indexOfChild(row)
+        a.restyle()
     }
 
     private fun loadAccount(p: Playlist, row: SettingRow) {

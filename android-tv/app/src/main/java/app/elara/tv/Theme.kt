@@ -1,0 +1,101 @@
+package app.elara.tv
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+
+/**
+ * The look: dark grey glass. Four knobs the viewer can turn (Settings > Appearance):
+ * tint colour, tint strength, brightness of the grey, and how see-through the panels are.
+ */
+object Theme {
+    /** Tint colours: hue in degrees, or -1 for neutral grey. */
+    val HUES = intArrayOf(-1, 210, 185, 150, 45, 18, 340, 275)
+    private val TINT_SAT = floatArrayOf(0f, 0.10f, 0.20f, 0.32f)
+    private val LEVEL_V = floatArrayOf(0.11f, 0.15f, 0.19f, 0.24f, 0.30f)
+    private val GLASS_A = floatArrayOf(0.05f, 0.09f, 0.14f)
+    private val GLASS_A2 = floatArrayOf(0.09f, 0.14f, 0.20f)
+    private val STROKE_A = floatArrayOf(0.07f, 0.11f, 0.17f)
+
+    private fun hsv(h: Float, s: Float, v: Float) = Color.HSVToColor(floatArrayOf(((h % 360) + 360) % 360, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f)))
+    private fun white(a: Float) = Color.argb((a * 255).toInt(), 255, 255, 255)
+
+    fun apply() {
+        val hue = Prefs.themeHue
+        val tint = Prefs.themeTint.coerceIn(0, 3)
+        val level = Prefs.themeLevel.coerceIn(0, 4)
+        val glass = Prefs.themeGlass.coerceIn(0, 2)
+        val h = if (hue < 0) 220f else hue.toFloat()
+        val sat = if (hue < 0) 0f else TINT_SAT[tint]
+        val v = LEVEL_V[level]
+        C.BG_TOP = hsv(h, sat, v * 1.28f)
+        C.BG_BOTTOM = hsv(h, sat, v * 0.78f)
+        C.BG = hsv(h, sat, v)
+        // soft colour glows behind the glass, so the see-through panels have something to show
+        val glowSat = if (hue < 0) 0.30f else (0.35f + 0.18f * tint).coerceAtMost(0.8f)
+        C.GLOW1 = Color.argb(if (hue < 0) 46 else 70, Color.red(hsv(h, glowSat, 0.95f)), Color.green(hsv(h, glowSat, 0.95f)), Color.blue(hsv(h, glowSat, 0.95f)))
+        val g2 = hsv(h + 50, glowSat, 0.85f)
+        C.GLOW2 = Color.argb(if (hue < 0) 30 else 52, Color.red(g2), Color.green(g2), Color.blue(g2))
+        C.SURFACE = white(GLASS_A[glass])
+        C.SURFACE2 = white(GLASS_A2[glass])
+        C.STROKE = white(STROKE_A[glass])
+        C.FOCUS_FILL = white(0.20f)
+        C.FOCUS = 0xFFF5F5F7.toInt()
+        C.TEXT = 0xFFF2F2F5.toInt()
+        C.MUTED = 0xFFB0B0BA.toInt()
+        C.ACCENT = if (hue < 0) 0xFFE9E9EF.toInt() else hsv(h, 0.38f, 1f)
+    }
+}
+
+/** Palette. Set by [Theme.apply]; read everywhere. */
+object C {
+    var BG = 0xFF262628.toInt()
+    var BG_TOP = 0xFF323235.toInt()
+    var BG_BOTTOM = 0xFF1E1E20.toInt()
+    var GLOW1 = 0x2E8FA8FF
+    var GLOW2 = 0x1EA88FFF
+    var SURFACE = 0x17FFFFFF
+    var SURFACE2 = 0x24FFFFFF
+    var STROKE = 0x1CFFFFFF
+    var FOCUS_FILL = 0x33FFFFFF
+    var FOCUS = 0xFFF5F5F7.toInt()
+    var TEXT = 0xFFF2F2F5.toInt()
+    var MUTED = 0xFFB0B0BA.toInt()
+    var ACCENT = 0xFFE9E9EF.toInt()
+    val RED = 0xFFFF5A52.toInt()
+    val GREEN = 0xFF34D058.toInt()
+}
+
+/** The screen background: a graded grey with two soft colour glows. */
+class Backdrop : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var base: Shader? = null
+    private var g1: Shader? = null
+    private var g2: Shader? = null
+
+    override fun onBoundsChange(b: android.graphics.Rect) {
+        val w = b.width().toFloat()
+        val h = b.height().toFloat()
+        base = LinearGradient(0f, 0f, 0f, h, C.BG_TOP, C.BG_BOTTOM, Shader.TileMode.CLAMP)
+        g1 = RadialGradient(w * 0.18f, h * 0.05f, maxOf(w, h) * 0.62f, C.GLOW1, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        g2 = RadialGradient(w * 0.88f, h * 0.95f, maxOf(w, h) * 0.55f, C.GLOW2, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(c: Canvas) {
+        val r = bounds
+        p.shader = base; c.drawRect(r, p)
+        p.shader = g1; c.drawRect(r, p)
+        p.shader = g2; c.drawRect(r, p)
+    }
+
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(f: ColorFilter?) {}
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity() = PixelFormat.OPAQUE
+}

@@ -22,18 +22,6 @@ import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
-/** Palette: near-black canvas, soft grey surfaces, white focus (the Apple TV look). */
-object C {
-    val BG = 0xFF0B0B0F.toInt()
-    val SURFACE = 0xFF1C1C22.toInt()
-    val SURFACE2 = 0xFF2A2A32.toInt()
-    val TEXT = 0xFFF5F5F7.toInt()
-    val MUTED = 0xFF9A9AA6.toInt()
-    val FOCUS = 0xFFF5F5F7.toInt()
-    val RED = 0xFFFF453A.toInt()
-    val GREEN = 0xFF30D158.toInt()
-}
-
 /**
  * Sizes are written in "design units" for a 1280-wide screen and scaled to the real resolution, so the
  * interface looks the same on a 720p, 1080p or 4K TV regardless of what density the box reports.
@@ -64,6 +52,25 @@ fun gradient(c1: Int, c2: Int, radius: Number): GradientDrawable {
     return g
 }
 
+/** A frosted panel: see-through, with a light top edge and a hairline border. */
+fun glass(radius: Number, strong: Boolean = false): GradientDrawable {
+    val base = if (strong) C.SURFACE2 else C.SURFACE
+    val top = Color.argb(minOf(255, Color.alpha(base) + 14), 255, 255, 255)
+    val g = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, base))
+    g.cornerRadius = u(radius).toFloat()
+    g.setStroke(maxOf(1, u(1)), C.STROKE)
+    return g
+}
+
+/** The same panel when the remote is on it: brighter, with a clear ring. */
+fun glassFocus(radius: Number): GradientDrawable {
+    val g = GradientDrawable()
+    g.setColor(C.FOCUS_FILL)
+    g.cornerRadius = u(radius).toFloat()
+    g.setStroke(u(3), C.FOCUS)
+    return g
+}
+
 /** Clips a view to rounded corners (works from Android 5). */
 fun View.roundClip(radius: Number) {
     val r = u(radius).toFloat()
@@ -91,7 +98,8 @@ fun View.liftOnFocus(scale: Float = 1.06f, extra: ((Boolean) -> Unit)? = null) {
     isFocusable = true
     setOnFocusChangeListener { v, has ->
         v.animate().scaleX(if (has) scale else 1f).scaleY(if (has) scale else 1f)
-            .translationZ(if (has) u(14).toFloat() else 0f).setDuration(140).start()
+            .translationZ(if (has) u(14).toFloat() else 0f).setDuration(170)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
         extra?.invoke(has)
     }
 }
@@ -128,9 +136,9 @@ class Pill(ctx: Context, text: String, private val primary: Boolean = false, siz
 
     private fun paint(focused: Boolean) {
         when {
-            focused -> { background = rr(C.FOCUS, 40); setTextColor(Color.BLACK) }
-            primary -> { background = rr(C.SURFACE2, 40); setTextColor(C.TEXT) }
-            selectedLook -> { background = rr(0x33FFFFFF, 40); setTextColor(C.TEXT) }
+            focused -> { background = glassFocus(40); setTextColor(C.TEXT) }
+            primary -> { background = glass(40, true); setTextColor(C.TEXT) }
+            selectedLook -> { background = rr((C.ACCENT and 0x00FFFFFF) or 0x40000000, 40, 1, C.STROKE); setTextColor(C.TEXT) }
             else -> { background = rr(Color.TRANSPARENT, 40); setTextColor(C.MUTED) }
         }
     }
@@ -261,12 +269,31 @@ class ListAdapter<T>(
 ) : RecyclerView.Adapter<ListAdapter.VH>() {
     class VH(v: View) : RecyclerView.ViewHolder(v)
 
-    var items: List<T> = emptyList()
-        set(v) { field = v; notifyDataSetChanged() }
+    private var list: MutableList<T> = ArrayList()
+
+    var items: List<T>
+        get() = list
+        set(v) { list = ArrayList(v); notifyDataSetChanged() }
+
+    /** Moves one entry; the view (and the remote's focus on it) moves with it. */
+    fun move(from: Int, to: Int) {
+        if (from !in list.indices || to !in list.indices || from == to) return
+        val x = list.removeAt(from)
+        list.add(to, x)
+        notifyItemMoved(from, to)
+        notifyItemChanged(from)
+        notifyItemChanged(to)
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = VH(make(parent))
-    override fun onBindViewHolder(holder: VH, position: Int) = bind(holder.itemView, items[position], position)
-    override fun getItemCount() = items.size
+    override fun onBindViewHolder(holder: VH, position: Int) = bind(holder.itemView, list[position], position)
+    override fun getItemCount() = list.size
+}
+
+/** After a list is replaced the focused row is gone; put the focus back so the remote never falls to the top bar. */
+fun RecyclerView.refocus(wasFocused: Boolean, pos: Int = 0) {
+    if (!wasFocused) return
+    post { findViewHolderForAdapterPosition(pos.coerceAtLeast(0))?.itemView?.requestFocus() ?: requestFocus() }
 }
 
 fun horizontalRow(ctx: Context, heightUnits: Number): RecyclerView {
@@ -309,7 +336,7 @@ class Poster(ctx: Context, private val w: Int, private val h: Int, private val f
         fallback.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
         barBg.setBackgroundColor(0x66000000)
-        bar.setBackgroundColor(C.FOCUS)
+        bar.setBackgroundColor(C.ACCENT)
         frame.addView(barBg, FrameLayout.LayoutParams(-1, u(4), Gravity.BOTTOM))
         frame.addView(bar, FrameLayout.LayoutParams(0, u(4), Gravity.BOTTOM))
         addView(frame)
@@ -333,7 +360,7 @@ class Poster(ctx: Context, private val w: Int, private val h: Int, private val f
         title.text = name
         title.setTextColor(if (ringOn) C.TEXT else C.MUTED)
         val ph = placeholderFor(name)
-        frame.background = if (fitLogo) rr(C.SURFACE, 14) else ph
+        frame.background = if (fitLogo) glass(14, true) else ph
         fallback.text = if (imageUrl.isBlank()) name else ""
         fallback.visibility = if (fitLogo) GONE else VISIBLE
         Images.load(image, imageUrl, u(w), u(h), null)

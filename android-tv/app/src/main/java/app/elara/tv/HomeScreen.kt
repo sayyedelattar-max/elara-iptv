@@ -1,42 +1,23 @@
 package app.elara.tv
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import java.util.Calendar
 
-/** A big gradient tile for a section, in the style of the Apple TV home screen. */
-class Tile(a: MainActivity, c1: Int, c2: Int, iconKind: Int, title: String, subtitle: String) : FrameLayout(a) {
-    private val sub = label(a, subtitle, 15, 0xCCFFFFFF.toInt())
-
-    init {
-        layoutParams = LinearLayout.LayoutParams(u(272), u(150)).m(0, 0, 20, 0)
-        background = gradient(c1, c2, 20)
-        clipChildren = false
-        val ic = icon(a, iconKind, 44, Color.WHITE)
-        addView(ic, LayoutParams(u(44), u(44), Gravity.TOP or Gravity.START).also { it.setMargins(u(22), u(20), u(22), 0) })
-        val col = LinearLayout(a)
-        col.orientation = LinearLayout.VERTICAL
-        col.addView(label(a, title, 26, Color.WHITE, true))
-        col.addView(this.sub, lp(-2, -2).m(0, 4, 0, 0))
-        addView(col, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).also { it.setMargins(u(22), 0, u(22), u(18)) })
-        liftOnFocus(1.08f) { foreground = if (it) rr(Color.TRANSPARENT, 20, 3, C.FOCUS) else null }
-        isClickable = true
-    }
-
-    fun setSub(s: String) { sub.text = s }
-}
-
+/** The home page: greeting, a big "pick up where you left off" card, then rows. Same structure as the Windows app. */
 class HomeScreen(private val a: MainActivity) : Screen {
     private val scroll = ScrollView(a)
     private val col = LinearLayout(a)
     override val view: View get() = scroll
+    private var heroPlay: View? = null
 
     init {
         scroll.isFillViewport = true
@@ -44,7 +25,7 @@ class HomeScreen(private val a: MainActivity) : Screen {
         scroll.isVerticalScrollBarEnabled = false
         col.orientation = LinearLayout.VERTICAL
         col.clipChildren = false
-        col.setPadding(0, u(6), 0, u(40))
+        col.setPadding(0, u(4), 0, u(40))
         scroll.addView(col, ViewGroup.LayoutParams(-1, -2))
     }
 
@@ -52,8 +33,7 @@ class HomeScreen(private val a: MainActivity) : Screen {
     override fun onDataChanged() = rebuild()
 
     override fun focusFirst() {
-        val t = firstFocusable(col)
-        t?.requestFocus()
+        (heroPlay ?: firstFocusable(col))?.requestFocus()
     }
 
     private fun firstFocusable(v: View): View? {
@@ -62,66 +42,85 @@ class HomeScreen(private val a: MainActivity) : Screen {
         return null
     }
 
-    private class Data(val pl: Playlist?, val live: Int, val movies: Int, val series: Int, val favs: Int, val recent: List<Hist>, val favItems: List<Item>)
+    private class Hero(val title: String, val img: String, val sub: String, val play: () -> Unit)
+
+    private class Data(
+        val pl: Playlist?, val hero: Hero?, val favs: List<Row>, val recents: List<Hist>, val cont: List<Hist>,
+        val newMovies: List<Item>, val newSeries: List<Item>,
+    )
 
     private fun rebuild() {
         Bg.io {
             val pl = Repo.active()
             val d = if (pl == null) {
-                Data(null, 0, 0, 0, 0, emptyList(), emptyList())
+                Data(null, null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
             } else {
                 val s = Repo.store
-                Data(pl, s.count(pl.id, LIVE), s.count(pl.id, MOVIE), s.count(pl.id, SERIES), s.favCount(pl.id), s.recent(pl.id, 24), s.favorites(pl.id, null).take(24))
+                val recent = s.recent(pl.id, 80)
+                val live = recent.filter { it.kind == LIVE }
+                // one entry per channel: the same channel watched in two qualities counts once
+                val seen = HashSet<String>()
+                val recents = live.filter { seen.add(Quality.split(it.title).base.uppercase()) }.take(20)
+                val cont = recent.filter { it.kind != LIVE && (it.dur <= 0 || it.pos < it.dur * 95 / 100) }.take(20)
+                val favItems = s.favorites(pl.id, LIVE)
+                val cats = HashMap<String, String>()
+                s.categories(pl.id, LIVE).forEach { cats[it.id] = it.name }
+                val favRows = (if (Prefs.mergeLines) Quality.merge(favItems, Prefs.foldGroups) { cats[it.cid] ?: "" } else Quality.plain(favItems)).take(24)
+                val hero: Hero? = when {
+                    recents.isNotEmpty() -> {
+                        val h = recents[0]
+                        Hero(h.title, h.img, L.t("hm.resume"), { Play.hist(a, pl, h) })
+                    }
+                    favRows.isNotEmpty() -> {
+                        val r = favRows[0]
+                        val v = r.pick(pl.id)
+                        Hero(r.name, v.item.img, L.t("hm.favHero"), { Play.live(a, pl.id, Lists.FAV, v.item.id) })
+                    }
+                    else -> null
+                }
+                Data(pl, hero, favRows, recents, cont, s.latest(pl.id, MOVIE, 20), s.latest(pl.id, SERIES, 20))
             }
             Bg.ui { render(d) }
         }
     }
 
+    private fun greeting(): String {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return L.t(if (h < 5) "home.greet.night" else if (h < 12) "home.greet.morning" else if (h < 18) "home.greet.afternoon" else "home.greet.evening")
+    }
+
     private fun section(text: String): TextView {
         val t = label(a, text, 22, C.TEXT, true)
-        t.setPadding(u(56), u(22), u(56), u(2))
+        t.setPadding(u(56), u(20), u(56), u(0))
+        return t
+    }
+
+    private fun note(text: String): TextView {
+        val t = label(a, text, 17, C.MUTED)
+        t.setPadding(u(56), u(16), u(56), u(4))
         return t
     }
 
     private fun render(d: Data) {
         val hadFocus = scroll.hasFocus()
         col.removeAllViews()
+        heroPlay = null
         val pl = d.pl
         if (pl == null) {
             renderEmpty()
             return
         }
-        col.addView(section(L.t("home.browse")))
-        val tiles = LinearLayout(a)
-        tiles.orientation = LinearLayout.HORIZONTAL
-        tiles.clipChildren = false
-        tiles.setPadding(u(56), u(14), u(56), u(14))
-        val t1 = Tile(a, 0xFF5E5CE6.toInt(), 0xFF0A84FF.toInt(), Icons.LIVE, L.t("tab.live"), L.t("home.channels", L.num(d.live)))
-        val t2 = Tile(a, 0xFFFF375F.toInt(), 0xFFFF9F0A.toInt(), Icons.MOVIE, L.t("tab.movies"), L.t("home.titles", L.num(d.movies)))
-        val t3 = Tile(a, 0xFF30B0C7.toInt(), 0xFF32D74B.toInt(), Icons.SERIES, L.t("tab.series"), L.t("home.titles", L.num(d.series)))
-        val t4 = Tile(a, 0xFFFF9F0A.toInt(), 0xFFFFD60A.toInt(), Icons.STAR, L.t("home.favorites"), L.t("home.items", L.num(d.favs)))
-        t1.setOnClickListener { a.switchTab(1) }
-        t2.setOnClickListener { a.switchTab(2) }
-        t3.setOnClickListener { a.switchTab(3) }
-        t4.setOnClickListener { a.push(FavoritesScreen(a)) }
-        for (t in listOf(t1, t2, t3, t4)) tiles.addView(t)
-        col.addView(tiles)
+        col.addView(label(a, greeting(), 17, C.MUTED).also { it.setPadding(u(56), u(4), u(56), u(10)) })
+        col.addView(heroCard(d.hero))
 
-        if (d.live + d.movies + d.series == 0) {
-            val msg = label(a, Repo.status ?: L.t("home.empty"), 18, C.MUTED)
-            msg.setPadding(u(56), u(12), u(56), 0)
-            col.addView(msg)
-        }
-
-        if (d.recent.isNotEmpty()) {
-            col.addView(section(L.t("home.continue")))
-            val rv = horizontalRow(a, 200)
+        if (d.cont.isNotEmpty()) {
+            col.addView(section(L.t("hm.continue")))
+            val rv = horizontalRow(a, 216)
             rv.adapter = ListAdapter<Hist>(
-                make = { Poster(a, 250, 140, fitLogo = false) },
+                make = { Poster(a, 250, 140) },
                 bind = { v, h, _ ->
                     val p = v as Poster
-                    val live = h.kind == LIVE
-                    p.bind(h.title, h.img, if (!live && h.dur > 0) h.pos.toFloat() / h.dur else -1f)
+                    p.bind(h.title, h.img, if (h.dur > 0) h.pos.toFloat() / h.dur else -1f)
                     p.setOnClickListener { Play.hist(a, pl, h) }
                     p.setOnLongClickListener {
                         Repo.store.removeHist(pl.id, h.key)
@@ -130,28 +129,129 @@ class HomeScreen(private val a: MainActivity) : Screen {
                         true
                     }
                 },
-            ).also { it.items = d.recent }
+            ).also { it.items = d.cont }
             col.addView(rv)
         }
 
-        if (d.favItems.isNotEmpty()) {
-            col.addView(section(L.t("home.favorites")))
-            val rv = horizontalRow(a, 200)
-            rv.adapter = ListAdapter<Item>(
-                make = { Poster(a, 250, 140) },
-                bind = { v, entry, _ ->
-                    (v as Poster).bind(entry.title, entry.img)
-                    v.setOnClickListener { openItem(pl, entry) }
-                },
-            ).also { it.items = d.favItems }
-            col.addView(rv)
+        if (d.favs.isNotEmpty()) {
+            col.addView(section(L.t("hm.favs")))
+            col.addView(channelRow(pl, d.favs.map { r -> val v = r.pick(pl.id); Triple(r.name, v.item.img, { Play.live(a, pl.id, Lists.FAV, v.item.id) }) }))
+        } else {
+            col.addView(note(L.t("hm.noFavs")))
         }
-        if (!hadFocus) return
-        focusFirst()
+
+        if (d.recents.isNotEmpty()) {
+            col.addView(section(L.t("hm.recent")))
+            col.addView(channelRow(pl, d.recents.map { h -> Triple(h.title, h.img, { Play.hist(a, pl, h) }) }))
+        }
+
+        if (d.newMovies.isNotEmpty()) {
+            col.addView(section(L.t("hm.newMovies")))
+            col.addView(titleRow(pl, d.newMovies))
+        }
+        if (d.newSeries.isNotEmpty()) {
+            col.addView(section(L.t("hm.newSeries")))
+            col.addView(titleRow(pl, d.newSeries))
+        }
+        if (d.newMovies.isEmpty() && d.newSeries.isEmpty() && d.favs.isEmpty() && d.recents.isEmpty()) {
+            col.addView(note(Repo.status ?: L.t("hm.empty")))
+        }
+        if (hadFocus) focusFirst()
     }
 
-    private fun openItem(pl: Playlist, it: Item) {
-        if (it.kind == LIVE || it.url.isNotEmpty()) Play.item(a, pl, it) else a.push(DetailScreen(a, pl, it))
+    private fun channelRow(pl: Playlist, entries: List<Triple<String, String, () -> Unit>>): View {
+        val rv = horizontalRow(a, 200)
+        rv.adapter = ListAdapter<Triple<String, String, () -> Unit>>(
+            make = { Poster(a, 200, 118, fitLogo = true) },
+            bind = { v, e, _ ->
+                (v as Poster).bind(e.first, e.second)
+                v.setOnClickListener { e.third() }
+            },
+        ).also { it.items = entries }
+        return rv
+    }
+
+    private fun titleRow(pl: Playlist, items: List<Item>): View {
+        val rv = horizontalRow(a, 296)
+        rv.adapter = ListAdapter<Item>(
+            make = { Poster(a, 140, 210) },
+            bind = { v, item, _ ->
+                (v as Poster).bind(item.title, item.img)
+                v.setOnClickListener { if (item.url.isNotEmpty()) Play.item(a, pl, item) else a.push(DetailScreen(a, pl, item)) }
+            },
+        ).also { it.items = items }
+        return rv
+    }
+
+    // ------------------------------------------------------------------ hero
+
+    private val heroColors = intArrayOf(0xFF26324A.toInt(), 0xFF1D3A35.toInt(), 0xFF3A2A3F.toInt(), 0xFF40322A.toInt(), 0xFF22303C.toInt(), 0xFF3B2430.toInt(), 0xFF2C3A2B.toInt(), 0xFF2B2B3D.toInt())
+
+    private fun hash(s: String): Int {
+        var h = -2128831035
+        for (ch in s) { h = h xor ch.code; h *= 16777619 }
+        return h
+    }
+
+    private fun heroCard(hero: Hero?): View {
+        val card = LinearLayout(a)
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.clipChildren = false
+        card.setPadding(u(36), u(26), u(36), u(26))
+        val tint = if (hero == null) C.SURFACE2 else heroColors[Math.abs(hash(hero.title)) % heroColors.size]
+        val bg = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf((tint and 0x00FFFFFF) or 0xB8000000.toInt(), C.SURFACE))
+        bg.cornerRadius = u(26).toFloat()
+        bg.setStroke(maxOf(1, u(1)), C.STROKE)
+        card.background = bg
+        card.layoutParams = LinearLayout.LayoutParams(-1, u(228)).m(56, 0, 56, 6)
+
+        if (hero == null) {
+            val col2 = LinearLayout(a)
+            col2.orientation = LinearLayout.VERTICAL
+            col2.addView(label(a, L.t("hm.noLast"), 22, C.TEXT, true))
+            val b = Pill(a, L.t("tab.live"), true, 22)
+            b.setOnClickListener { a.switchTab(1) }
+            col2.addView(b, lp(-2, -2).m(0, 18, 0, 0))
+            card.addView(col2)
+            heroPlay = b
+            return card
+        }
+
+        val logoBox = FrameLayout(a)
+        logoBox.background = glass(18, true)
+        logoBox.roundClip(18)
+        val logo = ImageView(a)
+        logo.scaleType = ImageView.ScaleType.FIT_CENTER
+        logo.setPadding(u(14), u(12), u(14), u(12))
+        logoBox.addView(logo, FrameLayout.LayoutParams(-1, -1))
+        val ini = label(a, hero.title.filter { it.isLetterOrDigit() || it == ' ' }.trim().split(" ").take(2).joinToString("") { it.take(1) }.uppercase(), 34, C.MUTED, true)
+        ini.gravity = Gravity.CENTER
+        logoBox.addView(ini, FrameLayout.LayoutParams(-1, -1))
+        Images.load(logo, hero.img, u(260), u(162), null)
+        card.addView(logoBox, lp(u(260), u(162)))
+
+        val text = LinearLayout(a)
+        text.orientation = LinearLayout.VERTICAL
+        text.clipChildren = false
+        val tagline = LinearLayout(a)
+        tagline.gravity = Gravity.CENTER_VERTICAL
+        val dot = View(a)
+        dot.background = rr(C.ACCENT, 8)
+        tagline.addView(dot, lp(u(9), u(9)).m(0, 0, 10, 0))
+        tagline.addView(label(a, hero.sub, 15, C.MUTED, true))
+        text.addView(tagline)
+        val title = label(a, hero.title, 40, C.TEXT, true)
+        title.maxLines = 2
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        text.addView(title, lp(-2, -2).m(0, 8, 0, 0))
+        val play = Pill(a, L.t("hm.play"), false, 22)
+        play.selectedLook = true
+        play.setOnClickListener { hero.play() }
+        text.addView(play, lp(-2, -2).m(0, 18, 0, 0))
+        heroPlay = play
+        card.addView(text, lp(0, -2).also { it.weight = 1f; it.setMargins(u(34), 0, 0, 0) })
+        return card
     }
 
     private fun renderEmpty() {
@@ -167,52 +267,7 @@ class HomeScreen(private val a: MainActivity) : Screen {
         b.setOnClickListener { a.openAddPlaylist() }
         box.addView(b)
         col.addView(box, LinearLayout.LayoutParams(-1, u(480)))
+        heroPlay = b
         b.requestFocus()
-    }
-}
-
-/** Everything the viewer starred, across live, movies and series. */
-class FavoritesScreen(private val a: MainActivity) : Screen {
-    private val box = LinearLayout(a)
-    private val rv = RecyclerView(a)
-    private val empty = label(a, L.t("fav.empty"), 20, C.MUTED)
-    override val view: View get() = box
-    private var pl: Playlist? = null
-
-    init {
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(u(56), u(36), u(56), 0)
-        box.addView(label(a, L.t("home.favorites"), 34, C.TEXT, true))
-        rv.layoutManager = GridLayoutManager(a, 6)
-        rv.clipToPadding = false
-        rv.clipChildren = false
-        rv.setPadding(0, u(20), 0, u(40))
-        rv.itemAnimator = null
-        box.addView(rv, lp(-1, 0).also { it.weight = 1f })
-        box.addView(empty)
-        empty.visibility = View.GONE
-    }
-
-    override fun onShow() {
-        Bg.io {
-            val p = Repo.active() ?: return@io
-            val items = Repo.store.favorites(p.id, null)
-            Bg.ui {
-                pl = p
-                rv.adapter = ListAdapter<Item>(
-                    make = { Poster(a, 150, 225) },
-                    bind = { v, entry, _ ->
-                        (v as Poster).bind(entry.title, entry.img)
-                        v.setOnClickListener { if (entry.kind == LIVE || entry.url.isNotEmpty()) Play.item(a, p, entry) else a.push(DetailScreen(a, p, entry)) }
-                    },
-                ).also { it.items = items }
-                empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-                focusFirst()
-            }
-        }
-    }
-
-    override fun focusFirst() {
-        rv.post { rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
     }
 }

@@ -18,7 +18,7 @@ data class Playlist(
     val synced: Long = 0,
 )
 
-data class Category(val id: String, val name: String)
+data class Category(val id: String, val name: String, val count: Int = 0, val hidden: Boolean = false)
 
 /** One channel, movie or series. For Xtream panels the stream address is built from the account (url is empty). */
 data class Item(
@@ -30,6 +30,7 @@ data class Item(
     val ext: String = "",
     val url: String = "",
     val extra: String = "",
+    val added: Long = 0,
 )
 
 data class Episode(
@@ -82,5 +83,34 @@ object Norm {
             }
         }
         return b.toString().trim()
+    }
+}
+
+/** One quality of a channel, as listed by the provider. */
+data class Variant(val item: Item, val label: String, val score: Double, val hevc: Boolean)
+
+/** One entry in a channel list: a channel with all its qualities (or a single line when nothing is merged). */
+class Row(val key: String, val name: String, val variants: List<Variant>, val base: String = "") {
+    val multi: Boolean get() = variants.size > 1
+
+    /** The quality that plays: the remembered one, else the best that is not HEVC, else the best. */
+    fun pick(plId: String): Variant {
+        val want = Prefs.quality(plId, key)
+        return variants.firstOrNull { it.item.id == want } ?: variants.firstOrNull { !it.hevc } ?: variants[0]
+    }
+
+    /** The best picture on offer, read from the provider's own words (4K, FHD, HD). */
+    fun bestTag(): String {
+        val words = variants.flatMap { it.label.uppercase().split(Regex("\\s+")) }
+        for ((tag, re) in TAGS) if (words.any { re.matches(it) }) return tag
+        return ""
+    }
+
+    companion object {
+        private val TAGS = listOf(
+            "4K" to Regex("^(4K|UHD|2160P|8K)$"),
+            "FHD" to Regex("^(FHD|1080P|POWER|MAX)$"),
+            "HD" to Regex("^(HD|720P)$"),
+        )
     }
 }

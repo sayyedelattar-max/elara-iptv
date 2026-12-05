@@ -3,12 +3,20 @@ package app.elara.tv
 import android.app.Activity
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+
+/** What to come back to after the look is changed (the page is rebuilt with the new colours). */
+object Resume {
+    var tab = -1
+    var focusRow = -1
+}
 
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -24,6 +32,8 @@ class MainActivity : Activity() {
     private var savedFocus: View? = null
     private var wasBusy = false
     private var lastClock = ""
+    private var lastTabBlur = 0L
+    private var swallowed = 0
 
     private val tabKeys = arrayOf("tab.home", "tab.live", "tab.movies", "tab.series", "tab.search", "tab.settings")
 
@@ -44,7 +54,9 @@ class MainActivity : Activity() {
         U.init(this)
         immersive()
         build()
-        show(0)
+        val start = if (Resume.tab >= 0) Resume.tab else 0
+        Resume.tab = -1
+        show(start)
         Repo.addListener(repoListener)
         Repo.refreshIfStale()
     }
@@ -68,7 +80,7 @@ class MainActivity : Activity() {
 
     private fun build() {
         root = FrameLayout(this)
-        root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17171E.toInt(), C.BG))
+        root.background = Backdrop()
         main = LinearLayout(this)
         main.orientation = LinearLayout.VERTICAL
         root.addView(main, FrameLayout.LayoutParams(-1, -1))
@@ -93,10 +105,17 @@ class MainActivity : Activity() {
             val prev = p.onFocusChangeListener
             p.setOnFocusChangeListener { v, has ->
                 prev.onFocusChange(v, has)
-                if (has) {
+                val now = SystemClock.uptimeMillis()
+                if (!has) {
+                    lastTabBlur = now
+                } else if (now - lastTabBlur < 150) {
+                    // moving sideways along the bar: show that page. Arriving from the page below does nothing,
+                    // so going up never throws the viewer onto another page by itself.
                     Bg.cancel(tabSwitch)
                     tabSwitch.target = i
                     Bg.later(320, tabSwitch)
+                } else {
+                    Bg.cancel(tabSwitch)
                 }
             }
             p.setOnClickListener {
@@ -157,7 +176,7 @@ class MainActivity : Activity() {
     fun push(s: Screen) {
         savedFocus = currentFocus
         main.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        s.view.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17171E.toInt(), C.BG))
+        s.view.background = Backdrop()
         root.addView(s.view, FrameLayout.LayoutParams(-1, -1))
         overlays.add(s)
         s.onShow()
@@ -181,6 +200,35 @@ class MainActivity : Activity() {
 
     fun openAddPlaylist() {
         push(PlaylistFormScreen(this))
+    }
+
+    private fun isNav(k: Int) = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT ||
+        k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        val top: Screen? = if (overlays.isNotEmpty()) overlays.last() else screens.getOrNull(current)
+        if (top?.onKey(e) == true) return true
+        if (currentFocus != null) swallowed = 0
+        if (e.action == KeyEvent.ACTION_DOWN && isNav(e.keyCode) && currentFocus == null && swallowed < 2) {
+            // The remote has no focus (a list was refreshed under it). Android would hand it to the first button,
+            // the Home tab, and OK would then jump to Home. Put it back inside the page and let this key be spent on that.
+            swallowed++
+            top?.focusFirst()
+            return true
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    /** The way channel lists are shown changed: every list reloads. */
+    fun listOptionsChanged() {
+        screens.forEach { it?.onDataChanged() }
+    }
+
+    /** Rebuilds everything with the current colours, staying on the same page. */
+    fun restyle() {
+        Theme.apply()
+        Resume.tab = current
+        recreate()
     }
 
     @Suppress("OVERRIDE_DEPRECATION")

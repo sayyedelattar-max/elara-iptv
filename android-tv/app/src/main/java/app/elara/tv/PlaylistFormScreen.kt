@@ -80,11 +80,9 @@ class PlaylistFormScreen(private val a: MainActivity) : Screen {
         eyeBox.isClickable = true
         eyeBox.contentDescription = L.t("form.show")
         eyeBox.liftOnFocus(1.1f) { f ->
-            eyeBox.background = if (f) rr(C.FOCUS, 14) else rr(C.SURFACE2, 14)
-            eye.tint = if (f) android.graphics.Color.BLACK else C.TEXT
-            eye.invalidate()
+            eyeBox.background = if (f) glassFocus(14) else glass(14, true)
         }
-        eyeBox.background = rr(C.SURFACE2, 14)
+        eyeBox.background = glass(14, true)
         eyeBox.setOnClickListener { togglePass() }
         passRow.addView(eyeBox, lp(-2, -2).m(10, 0, 0, 0))
         xtreamFields.addView(passRow, lp(-1, -2).m(0, 0, 0, 12))

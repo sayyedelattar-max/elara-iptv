@@ -36,10 +36,7 @@ class EpisodeRow(a: android.content.Context) : LinearLayout(a) {
     }
 
     private fun paint(f: Boolean) {
-        background = if (f) rr(C.FOCUS, 14) else rr(0x14FFFFFF, 14)
-        title.setTextColor(if (f) Color.BLACK else C.TEXT)
-        badge.setTextColor(if (f) 0xFF55555E.toInt() else C.MUTED)
-        meta.setTextColor(if (f) 0xFF55555E.toInt() else C.MUTED)
+        background = if (f) glassFocus(14) else glass(14)
     }
 
     fun bind(e: Episode, status: String) {

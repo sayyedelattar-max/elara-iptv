@@ -93,7 +93,7 @@ class XtreamApi(private val server: String, private val user: String, private va
                 val title = (m["name"] ?: "").trim()
                 if (kind == SERIES) {
                     val id = m["series_id"] ?: return@eachObject
-                    onItem(Item(SERIES, id, title, m["cover"] ?: "", m["category_id"] ?: "", extra = m["rating"] ?: ""))
+                    onItem(Item(SERIES, id, title, m["cover"] ?: "", m["category_id"] ?: "", extra = m["rating"] ?: "", added = (m["last_modified"] ?: m["added"] ?: "").toLongOrNull() ?: 0L))
                 } else {
                     val id = m["stream_id"] ?: return@eachObject
                     onItem(
@@ -101,6 +101,7 @@ class XtreamApi(private val server: String, private val user: String, private va
                             kind, id, title, m["stream_icon"] ?: "", m["category_id"] ?: "",
                             ext = m["container_extension"] ?: "",
                             extra = if (kind == LIVE) (m["epg_channel_id"] ?: "") else (m["rating"] ?: ""),
+                            added = (m["added"] ?: "").toLongOrNull() ?: 0L,
                         ),
                     )
                 }

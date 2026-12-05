@@ -120,14 +120,18 @@ class PlayerActivity : Activity() {
     private lateinit var pl: Playlist
     private var live = false
 
-    // live state
-    private var liveItems: List<Item> = emptyList()
-    private var liveIdx = 0
-    private var cats: List<Category> = emptyList()
+    // live state: the channel list is the same rows the browse screen shows
+    private var rows: List<Row> = emptyList()
+    private var rowIdx = 0
+    private var panelRows: List<Row> = emptyList()
+    private var panelEntries: List<Pair<String, String>> = emptyList()
     private var panelCat = 0
     private var favs: HashSet<String> = HashSet()
     private var attempt = 0
     private var altFormat = false
+    private var stepDown = 0
+    private val rebuffers = ArrayList<Long>()
+    private var wasReady = false
     private var curUrl = ""
 
     // vod state
@@ -216,7 +220,7 @@ class PlayerActivity : Activity() {
         infoBar = LinearLayout(this)
         infoBar.orientation = LinearLayout.VERTICAL
         infoBar.setPadding(u(28), u(18), u(28), u(18))
-        infoBar.background = rr(0xCC101014.toInt(), 22)
+        infoBar.background = rr((C.BG and 0x00FFFFFF) or 0xD9000000.toInt(), 22, 1, C.STROKE)
         val top = LinearLayout(this)
         top.gravity = Gravity.CENTER_VERTICAL
         infoNum = label(this, "", 26, C.MUTED, true)
@@ -255,7 +259,7 @@ class PlayerActivity : Activity() {
         // channel panel
         panel = LinearLayout(this)
         panel.orientation = LinearLayout.HORIZONTAL
-        panel.setBackgroundColor(0xF00B0B0F.toInt())
+        panel.setBackgroundColor((C.BG and 0x00FFFFFF) or 0xEB000000.toInt())
         panel.setPadding(u(24), u(30), u(12), u(0))
         panel.visibility = View.GONE
         panelCats = RecyclerView(this)
@@ -277,98 +281,108 @@ class PlayerActivity : Activity() {
     // ------------------------------------------------------------------ live
 
     private fun initLive() {
-        val cid = intent.getStringExtra("cid") ?: "*"
+        val cid = intent.getStringExtra("cid") ?: Lists.ALL
         val iid = intent.getStringExtra("iid") ?: ""
         Bg.io {
-            val s = Repo.store
-            val list = when (cid) {
-                "*" -> s.items(pl.id, LIVE, null)
-                "#fav" -> s.favorites(pl.id, LIVE)
-                else -> s.items(pl.id, LIVE, cid)
-            }
-            val categories = s.categories(pl.id, LIVE)
-            val f = HashSet<String>()
-            s.favorites(pl.id, LIVE).forEach { f.add(it.id) }
+            val list = Lists.live(pl, cid)
+            val entries = ArrayList<Pair<String, String>>()
+            entries.add(Lists.ALL to L.t("browse.all"))
+            entries.add(Lists.FAV to L.t("home.favorites"))
+            Lists.entries(pl, LIVE).forEach { entries.add(it.id to it.name) }
+            val f = Lists.favIds(pl, LIVE)
             Bg.ui {
-                liveItems = list
-                cats = categories
+                rows = list
+                panelRows = list
+                panelEntries = entries
                 favs = f
-                liveIdx = list.indexOfFirst { it.id == iid }.coerceAtLeast(0)
-                panelCat = when (cid) { "*" -> 0; "#fav" -> 1; else -> 2 + categories.indexOfFirst { it.id == cid }.coerceAtLeast(0) }
+                rowIdx = list.indexOfFirst { r -> r.variants.any { it.item.id == iid } }.coerceAtLeast(0)
+                panelCat = entries.indexOfFirst { it.first == cid }.coerceAtLeast(0)
+                stepDown = 0
                 setupPanel()
                 if (list.isEmpty()) finish() else startCurrent()
             }
         }
     }
 
-    private fun currentLive(): Item? = liveItems.getOrNull(liveIdx)
+    private fun currentRow(): Row? = rows.getOrNull(rowIdx)
+
+    /** Which quality of the channel plays now: the viewer's choice, stepping down when the stream has been struggling. */
+    private fun currentVariant(row: Row): Variant {
+        val base = row.pick(pl.id)
+        if (stepDown == 0 || !row.multi || !Prefs.qualityAuto(pl.id, row.key)) return base
+        val at = row.variants.indexOf(base).coerceAtLeast(0)
+        return row.variants[minOf(at + stepDown, row.variants.size - 1)]
+    }
+
+    private fun canStepDown(row: Row): Boolean {
+        if (!row.multi || !Prefs.qualityAuto(pl.id, row.key)) return false
+        val at = row.variants.indexOf(row.pick(pl.id)).coerceAtLeast(0)
+        return at + stepDown < row.variants.size - 1
+    }
 
     private fun zap(delta: Int) {
-        if (liveItems.isEmpty()) return
-        liveIdx = (liveIdx + delta + liveItems.size) % liveItems.size
+        if (rows.isEmpty()) return
+        rowIdx = (rowIdx + delta + rows.size) % rows.size
         attempt = 0
         altFormat = false
+        stepDown = 0
+        rebuffers.clear()
         startCurrent()
     }
 
     private fun setupPanel() {
-        val rows = ArrayList<Pair<String, String>>()
-        rows.add("*" to L.t("browse.all"))
-        rows.add("#fav" to L.t("home.favorites"))
-        cats.forEach { rows.add(it.id to it.name) }
         panelCats.adapter = ListAdapter<Pair<String, String>>(
             make = { CatRow(this) },
             bind = { v, c, pos ->
                 val r = v as CatRow
-                r.text = c.second
+                r.bind(c.second, 0, false)
                 r.open = pos == panelCat
                 r.setOnFocusChangeListener { _, f ->
                     r.paint(f)
                     if (f) { panelPending.idx = pos; Bg.cancel(panelPending); Bg.later(240, panelPending) }
                 }
-                r.setOnClickListener { Bg.cancel(panelPending); loadPanelCategory(pos, rows); panelList.requestFocus() }
+                r.setOnClickListener { Bg.cancel(panelPending); loadPanelCategory(pos); panelList.requestFocus() }
             },
-        ).also { it.items = rows }
-        panelRows = rows
-        panelList.adapter = ListAdapter<Item>(
+        ).also { it.items = panelEntries }
+        panelList.adapter = ListAdapter<Row>(
             make = { ChannelRow(this) },
-            bind = { v, item, pos ->
+            bind = { v, row, pos ->
                 val r = v as ChannelRow
-                r.bind(pos, item, favs.contains(item.id))
+                r.bind(pos, row, pl, Lists.isFav(row, favs))
                 r.setOnClickListener {
-                    val idx = liveItems.indexOfFirst { it.id == item.id }
-                    if (idx >= 0) { liveIdx = idx; attempt = 0; altFormat = false; closePanel(); startCurrent() }
+                    rows = panelRows
+                    rowIdx = pos
+                    attempt = 0; altFormat = false; stepDown = 0; rebuffers.clear()
+                    closePanel()
+                    startCurrent()
+                }
+                r.setOnLongClickListener {
+                    val now = Lists.toggleFav(pl, row, favs)
+                    r.setFav(now)
+                    Sys.toast(this, L.t(if (now) "fav.added" else "fav.removed"))
+                    true
                 }
             },
-        ).also { it.items = liveItems }
+        ).also { it.items = panelRows }
     }
 
-    private var panelRows: List<Pair<String, String>> = emptyList()
     private val panelPending = object : Runnable {
         var idx = 0
-        override fun run() = loadPanelCategory(idx, panelRows)
+        override fun run() = loadPanelCategory(idx)
     }
 
-    private fun loadPanelCategory(idx: Int, rows: List<Pair<String, String>>) {
+    private fun loadPanelCategory(idx: Int) {
+        if (idx !in panelEntries.indices) return
         val old = panelCat
         panelCat = idx
         (panelCats.adapter as? ListAdapter<*>)?.let { it.notifyItemChanged(old); it.notifyItemChanged(idx) }
-        val cid = rows[idx].first
+        val cid = panelEntries[idx].first
         Bg.io {
-            val s = Repo.store
-            val list = when (cid) {
-                "*" -> s.items(pl.id, LIVE, null)
-                "#fav" -> s.favorites(pl.id, LIVE)
-                else -> s.items(pl.id, LIVE, cid)
-            }
+            val list = Lists.live(pl, cid)
             Bg.ui {
+                panelRows = list
                 @Suppress("UNCHECKED_CAST")
-                (panelList.adapter as ListAdapter<Item>).items = list
-                if (list.isNotEmpty()) {
-                    // the zapping list follows the category the viewer is browsing
-                    liveItems = list
-                    liveIdx = liveIdx.coerceIn(0, list.size - 1)
-                }
+                (panelList.adapter as ListAdapter<Row>).items = list
             }
         }
     }
@@ -376,9 +390,9 @@ class PlayerActivity : Activity() {
     private fun openPanel() {
         panel.visibility = View.VISIBLE
         infoBar.visibility = View.GONE
-        val cur = currentLive()
+        val cur = currentRow()
         panelList.post {
-            val idx = liveItems.indexOfFirst { it.id == cur?.id }.coerceAtLeast(0)
+            val idx = panelRows.indexOfFirst { it.key == cur?.key }.coerceAtLeast(0)
             (panelList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(idx, u(200))
             panelList.post { panelList.findViewHolderForAdapterPosition(idx)?.itemView?.requestFocus() ?: panelList.requestFocus() }
         }
@@ -462,6 +476,21 @@ class PlayerActivity : Activity() {
             if (state == Player.STATE_READY) {
                 errorBox.visibility = View.GONE
                 attempt = 0
+                wasReady = true
+            }
+            if (state == Player.STATE_BUFFERING && wasReady && live) {
+                // three stalls inside 40 s: the connection cannot keep up with this quality, go one step lower
+                val now = System.currentTimeMillis()
+                rebuffers.add(now)
+                rebuffers.removeAll { now - it > 40_000 }
+                val row = currentRow()
+                if (rebuffers.size >= 3 && row != null && canStepDown(row)) {
+                    rebuffers.clear()
+                    stepDown++
+                    Sys.toast(this@PlayerActivity, L.t("quality.lower", currentVariant(row).label))
+                    Bg.cancel(retry)
+                    Bg.later(300, retry)
+                }
             }
             if (state == Player.STATE_ENDED && !live) playNext()
         }
@@ -503,6 +532,7 @@ class PlayerActivity : Activity() {
 
         override fun onPlayerError(error: PlaybackException) {
             spinner.visibility = View.GONE
+            val row = currentRow()
             if (live && attempt < 3) {
                 attempt++
                 errorBox.text = L.t("player.reconnecting")
@@ -511,6 +541,14 @@ class PlayerActivity : Activity() {
                 if (attempt == 2 && pl.type == SRC_XTREAM) altFormat = !altFormat
                 Bg.cancel(retry)
                 Bg.later(1500, retry)
+            } else if (live && row != null && canStepDown(row)) {
+                // still failing: try the next lower quality of this channel
+                stepDown++
+                attempt = 0
+                altFormat = false
+                Sys.toast(this@PlayerActivity, L.t("quality.lower", currentVariant(row).label))
+                Bg.cancel(retry)
+                Bg.later(800, retry)
             } else {
                 errorBox.text = L.t("player.error") + "\n" + error.errorCodeName
                 errorBox.visibility = View.VISIBLE
@@ -525,12 +563,15 @@ class PlayerActivity : Activity() {
         badge.visibility = View.GONE
         videoInfo = ""
         audioInfo = ""
+        wasReady = false
         val url: String
         if (live) {
-            val item = currentLive() ?: return
+            val row = currentRow() ?: return
+            val v = currentVariant(row)
+            val item = v.item
             url = if (item.url.isEmpty()) pl.liveUrl(item.id, Prefs.liveHls != altFormat) else item.url
-            Repo.store.saveHist(pl.id, Hist("$LIVE:${item.id}", LIVE, item.title, item.img, url, 0, 0, System.currentTimeMillis()))
-            showInfo(item)
+            Repo.store.saveHist(pl.id, Hist("$LIVE:${item.id}", LIVE, row.name, item.img, url, 0, 0, System.currentTimeMillis()))
+            showInfo(row, v)
         } else {
             val q = queue[qIdx]
             url = q.url
@@ -577,10 +618,9 @@ class PlayerActivity : Activity() {
         if (pos > 0) Repo.store.updatePos(pl.id, q.key, pos, dur)
     }
 
-    private fun showInfo(item: Item) {
-        val n = liveIdx + 1
-        infoNum.text = n.toString()
-        infoName.text = item.title
+    private fun showInfo(row: Row, v: Variant) {
+        infoNum.text = (rowIdx + 1).toString()
+        infoName.text = row.name
         infoTag.visibility = View.GONE
         infoBar.visibility = View.VISIBLE
         Bg.cancel(hideInfo)
@@ -591,16 +631,18 @@ class PlayerActivity : Activity() {
 
     private fun showOptions() {
         val p = player ?: return
-        val items = arrayOf(L.t("player.audio"), L.t("player.size") + ": " + L.t("aspect." + frame.mode), L.t("player.info"))
-        val d = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setItems(items) { _, which ->
-            when (which) {
-                0 -> audioDialog(p)
-                1 -> { frame.mode = (frame.mode + 1) % 3; Prefs.aspect = frame.mode; Sys.toast(this, L.t("aspect." + frame.mode)) }
-                2 -> Sys.toast(this, "$videoInfo  $audioInfo".trim().ifEmpty { "—" })
-            }
-        }.create()
-        d.window?.decorView?.layoutDirection = if (L.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        d.show()
+        val labels = ArrayList<String>()
+        val acts = ArrayList<() -> Unit>()
+        labels.add(L.t("player.audio")); acts.add { audioDialog(p) }
+        val row = if (live) currentRow() else null
+        if (row != null && row.multi) {
+            labels.add(L.t("quality.pick") + ": " + (if (Prefs.qualityAuto(pl.id, row.key)) L.t("quality.auto") else currentVariant(row).label))
+            acts.add { Dialogs.quality(this, pl, row) { stepDown = 0; rebuffers.clear(); attempt = 0; startCurrent() } }
+        }
+        labels.add(L.t("player.size") + ": " + L.t("aspect." + frame.mode))
+        acts.add { frame.mode = (frame.mode + 1) % 3; Prefs.aspect = frame.mode; Sys.toast(this, L.t("aspect." + frame.mode)) }
+        labels.add(L.t("player.info")); acts.add { Sys.toast(this, "$videoInfo  $audioInfo".trim().ifEmpty { "—" }) }
+        Dialogs.list(this, null, labels) { acts[it]() }
     }
 
     private fun audioDialog(p: ExoPlayer) {
@@ -629,7 +671,7 @@ class PlayerActivity : Activity() {
         val down = e.action == KeyEvent.ACTION_DOWN
         val p = player
         when (e.keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_SELECT -> {
                 if (down && e.repeatCount == 0) {
                     if (live) openPanel() else if (p != null) { if (p.isPlaying) p.pause() else p.play(); showVodBar() }
                 }
@@ -640,7 +682,7 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_CHANNEL_UP -> { if (down && live) zap(1); return true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (down && live) zap(-1); return true }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (down) { if (live) currentLive()?.let { showInfo(it) } else seekBy(-1, e.repeatCount) }
+                if (down) { if (live) currentRow()?.let { showInfo(it, currentVariant(it)) } else seekBy(-1, e.repeatCount) }
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -692,7 +734,7 @@ class PlayerActivity : Activity() {
         if (!::pl.isInitialized) return
         immersive()
         Bg.later(0, ticker)
-        if (player == null && ::pl.isInitialized && (liveItems.isNotEmpty() || queue.isNotEmpty())) {
+        if (player == null && ::pl.isInitialized && (rows.isNotEmpty() || queue.isNotEmpty())) {
             if (!live) startMs = curStart
             startCurrent()
         }

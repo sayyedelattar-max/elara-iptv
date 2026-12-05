@@ -1,8 +1,12 @@
 # Elara TV (native Android TV app)
 
 Kotlin + Media3/ExoPlayer, Android 5.0 and newer (built for a PRIMA / Wisdom Share TV on Android 5.1.1).
-No web view: video is decoded by the TV's own hardware decoder, the interface is drawn natively.
+No web view: video is decoded by the TV's own decoder, the interface is drawn natively.
 
 - Build: GitHub Actions job `android-tv` (artifact `elara-tv-native`), or `gradle assembleRelease` in this folder.
 - Playlists: Xtream login or M3U link, stored on the device only.
-- Remote: OK on a channel opens the list, Up/Down change channel, Back closes the list / leaves.
+- Channel lists work like the Windows app: qualities of one channel merged (4K / FHD / HD), quality categories folded,
+  order Provider / A-Z / Mine, categories can be hidden and moved. Provider data is never changed.
+- Look: dark grey glass; tint colour, strength, brightness and glass level in Settings > Appearance.
+- Remote: OK on a playing channel opens the list. Long-press OK on a channel or category for its menu.
+- Settings > About shows the last crash, if any.

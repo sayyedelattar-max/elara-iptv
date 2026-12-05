@@ -68,6 +68,49 @@ object Prefs {
     var lastTab: Int
         get() = sp.getInt("lastTab", 0)
         set(v) { sp.edit().putInt("lastTab", v).apply() }
+
+    // ---- how channel lists are shown (display only: the provider's own list is never changed)
+
+    /** One entry per channel, with its qualities folded in. Off = every provider line as it is. */
+    var mergeLines: Boolean
+        get() = sp.getBoolean("mergeLines", true)
+        set(v) { sp.edit().putBoolean("mergeLines", v).apply() }
+
+    /** Categories that are one quality of the same family ("BEIN SPORT HQ", "BEIN SPORT LOW") become one. */
+    var foldGroups: Boolean
+        get() = sp.getBoolean("foldGroups", true)
+        set(v) { sp.edit().putBoolean("foldGroups", v).apply() }
+
+    /** "provider", "az" or "mine". */
+    var sort: String
+        get() = sp.getString("sort", "provider") ?: "provider"
+        set(v) { sp.edit().putString("sort", v).apply() }
+
+    var showHidden: Boolean
+        get() = sp.getBoolean("showHidden", false)
+        set(v) { sp.edit().putBoolean("showHidden", v).apply() }
+
+    /** The quality (item id) last chosen for a merged channel. */
+    fun quality(pl: String, key: String): String = sp.getString("q|$pl|$key", "") ?: ""
+    fun setQuality(pl: String, key: String, itemId: String) { sp.edit().putString("q|$pl|$key", itemId).apply() }
+
+    /** Auto: start with the best picture and step down by itself when the stream struggles. */
+    fun qualityAuto(pl: String, key: String): Boolean = sp.getBoolean("qa|$pl|$key", true)
+    fun setQualityAuto(pl: String, key: String, on: Boolean) { sp.edit().putBoolean("qa|$pl|$key", on).apply() }
+
+    // ---- look (see Theme.kt)
+    var themeHue: Int
+        get() = sp.getInt("themeHue", -1)
+        set(v) { sp.edit().putInt("themeHue", v).apply() }
+    var themeTint: Int
+        get() = sp.getInt("themeTint", 1)
+        set(v) { sp.edit().putInt("themeTint", v).apply() }
+    var themeLevel: Int
+        get() = sp.getInt("themeLevel", 2)
+        set(v) { sp.edit().putInt("themeLevel", v).apply() }
+    var themeGlass: Int
+        get() = sp.getInt("themeGlass", 1)
+        set(v) { sp.edit().putInt("themeGlass", v).apply() }
 }
 
 /** Text lookup. Strings live in Strings.kt. */
