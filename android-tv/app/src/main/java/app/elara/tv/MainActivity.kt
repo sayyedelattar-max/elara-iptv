@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -34,6 +35,10 @@ class MainActivity : Activity() {
     private var lastClock = ""
     private var lastTabBlur = 0L
     private var swallowed = 0
+    private var lastNavKeyAt = 0L
+    private var lastContentFocus: View? = null
+    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { old, new -> onFocusMoved(old, new) }
+    private val fixFocus = Runnable { restoreIfStray() }
 
     private val tabKeys = arrayOf("tab.home", "tab.live", "tab.movies", "tab.series", "tab.search", "tab.settings")
 
@@ -63,6 +68,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         Repo.removeListener(repoListener)
+        if (::root.isInitialized) root.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
         super.onDestroy()
     }
 
@@ -71,9 +77,12 @@ class MainActivity : Activity() {
         immersive()
         Bg.later(0, ticker)
         if (overlays.isEmpty()) screens[current]?.onShow() else overlays.last().onShow()
+        Bg.cancel(fixFocus)
+        Bg.later(300, fixFocus)
     }
 
     override fun onPause() {
+        screens.getOrNull(current)?.onPause()
         Bg.cancel(ticker)
         super.onPause()
     }
@@ -144,6 +153,7 @@ class MainActivity : Activity() {
         content.clipChildren = false
         main.addView(content, lp(-1, 0).also { it.weight = 1f })
         setContentView(root)
+        root.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
     }
 
     private fun screenFor(i: Int): Screen = screens[i] ?: when (i) {
@@ -163,6 +173,7 @@ class MainActivity : Activity() {
         current = i
         val s = screenFor(i)
         content.addView(s.view, FrameLayout.LayoutParams(-1, -1))
+        appear(s.view)
         tabViews.forEachIndexed { idx, p -> p.selectedLook = idx == i }
         s.onShow()
     }
@@ -176,8 +187,9 @@ class MainActivity : Activity() {
     fun push(s: Screen) {
         savedFocus = currentFocus
         main.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        s.view.background = Backdrop()
+        s.view.background = Backdrop(false)
         root.addView(s.view, FrameLayout.LayoutParams(-1, -1))
+        appear(s.view)
         overlays.add(s)
         s.onShow()
         s.focusFirst()
@@ -202,6 +214,44 @@ class MainActivity : Activity() {
         push(PlaylistFormScreen(this))
     }
 
+    /** A page arriving: it fades in while rising a little. */
+    private fun appear(v: View) {
+        v.alpha = 0f
+        v.translationY = u(16).toFloat()
+        v.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+    }
+
+    private fun isTab(v: View?) = v != null && tabViews.any { it === v }
+
+    private fun focusTab(i: Int) {
+        lastNavKeyAt = SystemClock.uptimeMillis()
+        tabViews.getOrNull(i)?.requestFocus()
+    }
+
+    /**
+     * Android hands the focus to the first button (the Home tab) whenever the focused view disappears, for example when a
+     * list refreshes or the player closes. Then OK would jump to Home. So: if the focus lands on a tab without the viewer
+     * having pressed a direction key, send it straight back to where it was.
+     */
+    private fun onFocusMoved(old: View?, new: View?) {
+        if (new == null) return
+        if (!isTab(new)) { lastContentFocus = new; return }
+        if (old == null && overlays.isEmpty() && SystemClock.uptimeMillis() - lastNavKeyAt > 600) {
+            Bg.cancel(fixFocus)
+            Bg.later(0, fixFocus)
+        }
+    }
+
+    private fun restoreIfStray() {
+        if (overlays.isNotEmpty()) return
+        val f = currentFocus
+        if (f != null && !isTab(f)) return
+        if (f != null && SystemClock.uptimeMillis() - lastNavKeyAt < 600) return
+        val last = lastContentFocus
+        if (last != null && last.isAttachedToWindow && last.isShown && last.requestFocus()) return
+        screens.getOrNull(current)?.focusFirst()
+    }
+
     private fun isNav(k: Int) = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT ||
         k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER
 
@@ -209,6 +259,7 @@ class MainActivity : Activity() {
         val top: Screen? = if (overlays.isNotEmpty()) overlays.last() else screens.getOrNull(current)
         if (top?.onKey(e) == true) return true
         if (currentFocus != null) swallowed = 0
+        if (e.action == KeyEvent.ACTION_DOWN && isNav(e.keyCode)) lastNavKeyAt = SystemClock.uptimeMillis()
         if (e.action == KeyEvent.ACTION_DOWN && isNav(e.keyCode) && currentFocus == null && swallowed < 2) {
             // The remote has no focus (a list was refreshed under it). Android would hand it to the first button,
             // the Home tab, and OK would then jump to Home. Put it back inside the page and let this key be spent on that.
@@ -239,8 +290,14 @@ class MainActivity : Activity() {
             return
         }
         if (screens[current]?.onBack() == true) return
+        val f = currentFocus
+        if (f != null && !isTab(f)) {
+            focusTab(current) // Back from a page goes up to the top bar first
+            return
+        }
         if (current != 0) {
-            switchTab(0, true)
+            switchTab(0, false)
+            focusTab(0)
             return
         }
         finish()

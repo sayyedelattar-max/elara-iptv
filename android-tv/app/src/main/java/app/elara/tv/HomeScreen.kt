@@ -112,6 +112,7 @@ class HomeScreen(private val a: MainActivity) : Screen {
         }
         col.addView(label(a, greeting(), 17, C.MUTED).also { it.setPadding(u(56), u(4), u(56), u(10)) })
         col.addView(heroCard(d.hero))
+        d.hero?.let { Ambient.focus(it.title, it.img) }
 
         if (d.cont.isNotEmpty()) {
             col.addView(section(L.t("hm.continue")))
@@ -156,8 +157,21 @@ class HomeScreen(private val a: MainActivity) : Screen {
         if (d.newMovies.isEmpty() && d.newSeries.isEmpty() && d.favs.isEmpty() && d.recents.isEmpty()) {
             col.addView(note(Repo.status ?: L.t("hm.empty")))
         }
+        // the rows rise in one after another (only when the page is first drawn, not on every refresh)
+        if (firstDraw) {
+            for (i in 0 until col.childCount) {
+                val c = col.getChildAt(i)
+                c.alpha = 0f
+                c.translationY = u(22).toFloat()
+                c.animate().alpha(1f).translationY(0f).setStartDelay(60L * i).setDuration(360)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+            }
+            firstDraw = false
+        }
         if (hadFocus) focusFirst()
     }
+
+    private var firstDraw = true
 
     private fun channelRow(pl: Playlist, entries: List<Triple<String, String, () -> Unit>>): View {
         val rv = horizontalRow(a, 200)

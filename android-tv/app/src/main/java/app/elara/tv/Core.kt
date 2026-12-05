@@ -38,9 +38,18 @@ object Bg {
 
 object Prefs {
     private lateinit var sp: SharedPreferences
+    private var roomy = false
+
     fun init(c: Context) {
         sp = c.getSharedPreferences("elara", Context.MODE_PRIVATE)
+        val am = c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        roomy = !am.isLowRamDevice && android.os.Build.VERSION.SDK_INT >= 23 && Runtime.getRuntime().maxMemory() >= 200L * 1024 * 1024
     }
+
+    /** Small live picture beside the channel list. It uses a second stream of the subscription, so weak boxes start with it off. */
+    var livePreview: Boolean
+        get() = if (sp.contains("livePreview")) sp.getBoolean("livePreview", false) else roomy
+        set(v) { sp.edit().putBoolean("livePreview", v).apply() }
 
     var active: String
         get() = sp.getString("active", "") ?: ""

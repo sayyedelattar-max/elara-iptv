@@ -45,7 +45,7 @@ object Theme {
         C.SURFACE = white(GLASS_A[glass])
         C.SURFACE2 = white(GLASS_A2[glass])
         C.STROKE = white(STROKE_A[glass])
-        C.FOCUS_FILL = white(0.20f)
+        C.FOCUS_FILL = white(0.26f)
         C.FOCUS = 0xFFF5F5F7.toInt()
         C.TEXT = 0xFFF2F2F5.toInt()
         C.MUTED = 0xFFB0B0BA.toInt()
@@ -72,19 +72,39 @@ object C {
     val GREEN = 0xFF34D058.toInt()
 }
 
-/** The screen background: a graded grey with two soft colour glows. */
-class Backdrop : Drawable() {
+/** The screen background: a graded grey with two soft colour glows. The first glow takes the colour of whatever is focused. */
+class Backdrop(primary: Boolean = true) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var base: Shader? = null
     private var g1: Shader? = null
     private var g2: Shader? = null
+    private var glow = C.GLOW1
+    private var anim: android.animation.ValueAnimator? = null
 
-    override fun onBoundsChange(b: android.graphics.Rect) {
+    init { if (primary) Ambient.backdrop = this }
+
+    private fun build() {
+        val b = bounds
         val w = b.width().toFloat()
         val h = b.height().toFloat()
+        if (w <= 0f) return
         base = LinearGradient(0f, 0f, 0f, h, C.BG_TOP, C.BG_BOTTOM, Shader.TileMode.CLAMP)
-        g1 = RadialGradient(w * 0.18f, h * 0.05f, maxOf(w, h) * 0.62f, C.GLOW1, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        g1 = RadialGradient(w * 0.2f, h * 0.06f, maxOf(w, h) * 0.66f, glow, Color.TRANSPARENT, Shader.TileMode.CLAMP)
         g2 = RadialGradient(w * 0.88f, h * 0.95f, maxOf(w, h) * 0.55f, C.GLOW2, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    }
+
+    override fun onBoundsChange(b: android.graphics.Rect) = build()
+
+    /** Fades the main glow to [color] (about 0.4 s), like the Apple TV background following the artwork. */
+    fun ambient(color: Int) {
+        val target = Color.argb(88, Color.red(color), Color.green(color), Color.blue(color))
+        anim?.cancel()
+        val from = glow
+        val a = android.animation.ValueAnimator.ofObject(android.animation.ArgbEvaluator(), from, target)
+        a.duration = 450
+        a.addUpdateListener { glow = it.animatedValue as Int; build(); invalidateSelf() }
+        a.start()
+        anim = a
     }
 
     override fun draw(c: Canvas) {
@@ -98,4 +118,19 @@ class Backdrop : Drawable() {
     override fun setColorFilter(f: ColorFilter?) {}
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity() = PixelFormat.OPAQUE
+}
+
+/** Tells the background what is in focus, so the whole screen takes its colour. */
+object Ambient {
+    var backdrop: Backdrop? = null
+
+    /** A colour for a title: from its picture if that is known, else a steady colour picked from the name. */
+    fun colorFor(title: String, img: String?): Int {
+        Images.colorOf(img)?.let { return it }
+        var h = -2128831035
+        for (ch in title) { h = h xor ch.code; h *= 16777619 }
+        return Color.HSVToColor(floatArrayOf((Math.abs(h) % 360).toFloat(), 0.55f, 0.95f))
+    }
+
+    fun focus(title: String, img: String?) { backdrop?.ambient(colorFor(title, img)) }
 }

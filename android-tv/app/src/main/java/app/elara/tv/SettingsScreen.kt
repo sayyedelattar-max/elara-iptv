@@ -200,6 +200,10 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         hid.setOnClickListener { Prefs.showHidden = !Prefs.showHidden; hid.setValue(onOff(Prefs.showHidden)); listChanged() }
         add(hid)
 
+        val prev = SettingRow(a, L.t("set.livePreview"), onOff(Prefs.livePreview))
+        prev.setOnClickListener { Prefs.livePreview = !Prefs.livePreview; prev.setValue(onOff(Prefs.livePreview)) }
+        add(prev)
+
         title(L.t("set.appearance"))
         lateinit var swatches: SwatchRow
         swatches = SwatchRow(a, L.t("theme.tint"), Theme.HUES.indexOf(Prefs.themeHue).coerceAtLeast(0)) { i ->
@@ -230,6 +234,9 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         info.setLineSpacing(0f, 1.2f)
         info.setPadding(u(8), 0, 0, 0)
         col.addView(info)
+        val pics = label(a, L.t("set.images", Images.loaded, Images.failedCount) + (if (Images.lastError.isNotEmpty()) "\n" + Images.lastError else ""), 13, C.MUTED)
+        pics.setPadding(u(8), u(8), 0, 0)
+        col.addView(pics)
         val crash = CrashLog.last()
         if (crash != null) {
             title(L.t("set.lastError"))

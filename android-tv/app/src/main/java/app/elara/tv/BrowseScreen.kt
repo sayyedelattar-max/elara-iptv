@@ -59,10 +59,16 @@ class CatRow(a: android.content.Context) : LinearLayout(a) {
 class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
     private val num = label(a, "", 16, C.MUTED)
     private val logo = ImageView(a)
+    private val mono = label(a, "", 20, C.MUTED, true)
     private val name = label(a, "", 20, C.TEXT)
     private val tag = label(a, "", 12, C.TEXT, true)
     private val star = IconView(a, Icons.STAR_FILLED, 0xFFFFD60A.toInt())
     private var moving = false
+    private var title = ""
+    private var img = ""
+
+    /** Called with true / false as the remote arrives on / leaves this row. */
+    var focusCb: ((Boolean) -> Unit)? = null
 
     init {
         orientation = HORIZONTAL
@@ -73,8 +79,12 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
         addView(num, lp(u(44), -2))
         logo.scaleType = ImageView.ScaleType.FIT_CENTER
         logo.setPadding(u(4), u(4), u(4), u(4))
-        logo.background = rr(0x22FFFFFF, 10)
-        addView(logo, lp(u(80), u(54)).m(6, 0, 16, 0))
+        val box = FrameLayout(a)
+        box.background = rr(0x22FFFFFF, 10)
+        mono.gravity = Gravity.CENTER
+        box.addView(mono, FrameLayout.LayoutParams(-1, -1))
+        box.addView(logo, FrameLayout.LayoutParams(-1, -1))
+        addView(box, lp(u(80), u(54)).m(6, 0, 16, 0))
         name.maxLines = 1
         name.ellipsize = android.text.TextUtils.TruncateAt.END
         addView(name, lp(0, -2).also { it.weight = 1f })
@@ -84,7 +94,7 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
         addView(star, lp(u(24), u(24)).m(12, 0, 4, 0))
         isClickable = true
         isLongClickable = true
-        liftOnFocus(1.02f) { paint(it) }
+        liftOnFocus(1.02f) { paint(it); if (it) Ambient.focus(title, img); focusCb?.invoke(it) }
         paint(false)
     }
 
@@ -103,13 +113,23 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
         val t = row.bestTag()
         tag.text = if (row.multi) (if (t.isEmpty()) "×" + row.variants.size else t) else ""
         tag.visibility = if (row.multi) View.VISIBLE else View.GONE
-        Images.load(logo, v.item.img.ifBlank { row.variants[0].item.img }, u(80), u(54), null)
+        title = row.name
+        img = v.item.img.ifBlank { row.variants[0].item.img }
+        mono.text = initials(row.name)
+        mono.visibility = View.VISIBLE
+        Images.load(logo, img, u(80), u(54), null) { mono.visibility = View.GONE }
         star.visibility = if (fav) View.VISIBLE else View.INVISIBLE
     }
 
     fun setFav(f: Boolean) { star.visibility = if (f) View.VISIBLE else View.INVISIBLE }
 
     fun setMoving(m: Boolean) { moving = m; paint(hasFocus()) }
+
+    /** Marks the channel that is on screen right now. */
+    fun setPlaying(on: Boolean) {
+        name.setTextColor(if (on) C.ACCENT else C.TEXT)
+        name.typeface = if (on) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+    }
 }
 
 class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen {
@@ -138,6 +158,16 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
     private var rows: List<Row> = emptyList()
     private var items: List<Item> = emptyList()
     private var moving = -1
+    private val pane: LivePane? = if (kind == LIVE) LivePane(a) else null
+    private var preview: LivePreview? = null
+    private val paneRun = object : Runnable {
+        var row: Row? = null
+        override fun run() { showPane(row) }
+    }
+    private val previewRun = object : Runnable {
+        var url = ""
+        override fun run() { preview?.start(url) }
+    }
 
     private val pending = object : Runnable {
         var idx = 0
@@ -152,7 +182,7 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
             r.open = pos == selected
             r.setOnFocusChangeListener { _, f ->
                 r.paint(f)
-                if (f) { pending.idx = pos; Bg.cancel(pending); Bg.later(260, pending) }
+                if (f) { stopPreview(); pending.idx = pos; Bg.cancel(pending); Bg.later(260, pending) }
             }
             r.setOnClickListener { Bg.cancel(pending); select(pos); focusContent() }
             r.setOnLongClickListener { catMenu(c); true }
@@ -166,6 +196,7 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
             val p = pl ?: return@ListAdapter
             r.bind(pos, row, p, Lists.isFav(row, favs))
             r.setMoving(pos == moving)
+            r.focusCb = { f -> if (f) onRowFocus(row) }
             r.setOnClickListener { if (moving >= 0) endMove(true) else playRow(row) }
             r.setOnLongClickListener { if (moving < 0) rowMenu(row, pos, r); true }
         },
@@ -246,6 +277,11 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
         msgBox = box
         right.addView(frame, lp(-1, 0).also { it.weight = 1f })
         root.addView(right, lp(0, -1).also { it.weight = 1f })
+        pane?.let { pn ->
+            root.addView(pn, lp(u(340), -1).m(8, 0, 0, 0))
+            pn.onPick = { row, v -> pickFromPane(row, v) }
+            preview = LivePreview(a, pn.surface) { pn.previewShown() }
+        }
         updatePills()
     }
 
@@ -365,10 +401,57 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
         say(if (n == 0) L.t(if (fav) "fav.empty" else "browse.empty") else null)
     }
 
+    // ------------------------------------------------------------------ side pane
+
+    private fun onRowFocus(row: Row) {
+        paneRun.row = row
+        Bg.cancel(paneRun)
+        Bg.later(120, paneRun)
+    }
+
+    private fun showPane(row: Row?) {
+        val p = pl ?: return
+        stopPreview()
+        pane?.show(row, p)
+        if (row != null && Prefs.livePreview) {
+            val v = row.pick(p.id)
+            previewRun.url = if (v.item.url.isEmpty()) p.liveUrl(v.item.id, Prefs.liveHls) else v.item.url
+            Bg.cancel(previewRun)
+            Bg.later(1300, previewRun) // only when the remote rests on the channel, so scrolling opens nothing
+        }
+    }
+
+    private fun stopPreview() {
+        Bg.cancel(previewRun)
+        preview?.stop()
+        pane?.previewHidden()
+    }
+
+    private fun pickFromPane(row: Row, v: Variant?) {
+        val p = pl ?: return
+        if (v == null) {
+            Prefs.setQualityAuto(p.id, row.key, true)
+            Prefs.setQuality(p.id, row.key, "")
+        } else {
+            Prefs.setQualityAuto(p.id, row.key, false)
+            Prefs.setQuality(p.id, row.key, v.item.id)
+        }
+        playRow(row)
+    }
+
+    override fun onPause() {
+        stopPreview()
+    }
+
+    override fun onHide() {
+        stopPreview()
+    }
+
     // ------------------------------------------------------------------ actions
 
     private fun playRow(row: Row) {
         val p = pl ?: return
+        stopPreview()
         val v = row.pick(p.id)
         Play.live(a, p.id, cats.getOrNull(selected)?.id ?: Lists.ALL, v.item.id)
     }

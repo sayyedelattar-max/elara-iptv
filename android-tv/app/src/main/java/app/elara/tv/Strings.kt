@@ -63,6 +63,8 @@ val EN: Map<String, String> = mapOf(
     "theme.tint" to "Tint colour", "theme.strength" to "Tint strength", "theme.t0" to "None", "theme.t1" to "Soft", "theme.t2" to "Medium", "theme.t3" to "Strong",
     "theme.brightness" to "Brightness", "theme.l0" to "Darkest", "theme.l1" to "Dark", "theme.l2" to "Medium", "theme.l3" to "Light", "theme.l4" to "Lightest",
     "theme.glass" to "Glass", "theme.g0" to "Matte", "theme.g1" to "Soft", "theme.g2" to "Clear",
+    "quality.title" to "Quality", "quality.autoShort" to "Auto", "pane.hint" to "OK on a quality plays it.",
+    "set.livePreview" to "Live preview beside the channel list", "set.images" to "Pictures: %d loaded, %d failed",
 )
 
 val AR: Map<String, String> = mapOf(
@@ -128,4 +130,6 @@ val AR: Map<String, String> = mapOf(
     "theme.tint" to "لون التظليل", "theme.strength" to "قوة اللون", "theme.t0" to "بدون", "theme.t1" to "خفيف", "theme.t2" to "متوسط", "theme.t3" to "قوي",
     "theme.brightness" to "درجة الإضاءة", "theme.l0" to "الأغمق", "theme.l1" to "داكن", "theme.l2" to "متوسط", "theme.l3" to "فاتح", "theme.l4" to "الأفتح",
     "theme.glass" to "شفافية الزجاج", "theme.g0" to "مطفي", "theme.g1" to "ناعم", "theme.g2" to "شفاف",
+    "quality.title" to "الجودة", "quality.autoShort" to "تلقائي", "pane.hint" to "اضغط OK على جودة لتشغيلها.",
+    "set.livePreview" to "معاينة حية بجانب قائمة القنوات", "set.images" to "الصور: %d تم تحميلها، %d فشلت",
 )

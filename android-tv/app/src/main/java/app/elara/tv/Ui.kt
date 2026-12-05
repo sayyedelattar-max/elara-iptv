@@ -67,7 +67,7 @@ fun glassFocus(radius: Number): GradientDrawable {
     val g = GradientDrawable()
     g.setColor(C.FOCUS_FILL)
     g.cornerRadius = u(radius).toFloat()
-    g.setStroke(u(3), C.FOCUS)
+    g.setStroke(maxOf(2, u(2)), 0x99FFFFFF.toInt())
     return g
 }
 
@@ -254,6 +254,16 @@ fun icon(ctx: Context, kind: Int, size: Number, tint: Int = C.TEXT): IconView {
     return v
 }
 
+/** Two letters standing in for a missing logo or poster. */
+fun initials(name: String): String {
+    val words = name.split(' ').map { w -> w.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 -> words[0].take(2).uppercase()
+        else -> (words[0].take(1) + words[1].take(1)).uppercase()
+    }
+}
+
 /** Placeholder look for items without artwork: a soft colour picked from the title. */
 fun placeholderFor(title: String, radius: Number = 14): GradientDrawable {
     val h = (Math.abs(title.hashCode()) % 360).toFloat()
@@ -308,15 +318,18 @@ fun horizontalRow(ctx: Context, heightUnits: Number): RecyclerView {
     return rv
 }
 
-/** Artwork card with the title underneath. Used in rows and grids. */
+/** Artwork card with the title underneath. Used in rows and grids. On focus it lifts and catches the light, like tvOS. */
 class Poster(ctx: Context, private val w: Int, private val h: Int, private val fitLogo: Boolean = false) : LinearLayout(ctx) {
     private val frame = FrameLayout(ctx)
     val image = ImageView(ctx)
     private val fallback = TextView(ctx)
+    private val sheen = View(ctx)
     private val bar = View(ctx)
     private val barBg = View(ctx)
     private val title = label(ctx, "", 15, C.TEXT, false)
-    private var ringOn = false
+    private var name = ""
+    private var img = ""
+    var onFocus: ((Boolean) -> Unit)? = null
 
     init {
         orientation = VERTICAL
@@ -328,13 +341,17 @@ class Poster(ctx: Context, private val w: Int, private val h: Int, private val f
         image.scaleType = if (fitLogo) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
         if (fitLogo) image.setPadding(u(22), u(18), u(22), u(18))
         frame.addView(image, FrameLayout.LayoutParams(-1, -1))
-        fallback.setTextSize(TypedValue.COMPLEX_UNIT_PX, u(16).toFloat())
+        fallback.setTextSize(TypedValue.COMPLEX_UNIT_PX, u(if (fitLogo) 34 else 16).toFloat())
         fallback.setTextColor(0xCCFFFFFF.toInt())
         fallback.gravity = Gravity.CENTER
         fallback.setPadding(u(10), u(10), u(10), u(10))
         fallback.maxLines = 4
         fallback.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+        // the "light" that sweeps over a focused card
+        sheen.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x38FFFFFF, 0x00FFFFFF, 0x00FFFFFF))
+        sheen.visibility = GONE
+        frame.addView(sheen, FrameLayout.LayoutParams(-1, -1))
         barBg.setBackgroundColor(0x66000000)
         bar.setBackgroundColor(C.ACCENT)
         frame.addView(barBg, FrameLayout.LayoutParams(-1, u(4), Gravity.BOTTOM))
@@ -344,26 +361,27 @@ class Poster(ctx: Context, private val w: Int, private val h: Int, private val f
         title.ellipsize = android.text.TextUtils.TruncateAt.END
         title.setLineSpacing(0f, 1.05f)
         addView(title, lp(-1, -2).m(2, 8, 2, 0))
-        liftOnFocus(1.07f) { ring(it) }
+        liftOnFocus(1.09f) { focus(it) }
     }
 
-    private fun ring(on: Boolean) {
-        ringOn = on
-        frame.foreground = if (on) android.graphics.drawable.GradientDrawable().also {
-            it.setStroke(u(3), C.FOCUS); it.cornerRadius = u(14).toFloat(); it.setColor(Color.TRANSPARENT)
-        } else null
+    private fun focus(on: Boolean) {
+        sheen.visibility = if (on) VISIBLE else GONE
         title.setTextColor(if (on) C.TEXT else C.MUTED)
+        if (on) Ambient.focus(name, img)
+        onFocus?.invoke(on)
     }
 
     /** [progress] in 0..1, or negative to hide the bar. */
     fun bind(name: String, imageUrl: String, progress: Float = -1f) {
+        this.name = name
+        this.img = imageUrl
         title.text = name
-        title.setTextColor(if (ringOn) C.TEXT else C.MUTED)
-        val ph = placeholderFor(name)
-        frame.background = if (fitLogo) glass(14, true) else ph
-        fallback.text = if (imageUrl.isBlank()) name else ""
-        fallback.visibility = if (fitLogo) GONE else VISIBLE
-        Images.load(image, imageUrl, u(w), u(h), null)
+        title.setTextColor(if (hasFocus()) C.TEXT else C.MUTED)
+        frame.background = if (fitLogo) glass(14, true) else placeholderFor(name)
+        // the name (or its initials) shows until the picture arrives, and stays if there is none
+        fallback.text = if (fitLogo) initials(name) else name
+        fallback.visibility = VISIBLE
+        Images.load(image, imageUrl, u(w), u(h), null) { fallback.visibility = GONE }
         val show = progress >= 0f
         barBg.visibility = if (show) VISIBLE else GONE
         bar.visibility = if (show) VISIBLE else GONE

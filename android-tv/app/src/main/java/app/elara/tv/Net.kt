@@ -6,16 +6,17 @@ import java.net.URL
 
 object Net {
     const val UA = "Elara/1.0 (Android TV)"
+    const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 9; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0 Safari/537.36"
 
     /** Opens a URL, following redirects by hand (HttpURLConnection will not cross http <-> https). */
-    fun open(url: String, timeoutMs: Int = 20000): HttpURLConnection {
+    fun open(url: String, timeoutMs: Int = 20000, ua: String = UA): HttpURLConnection {
         var u = url
         for (i in 0 until 6) {
             val c = URL(u).openConnection() as HttpURLConnection
             c.connectTimeout = timeoutMs
             c.readTimeout = timeoutMs
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", UA)
+            c.setRequestProperty("User-Agent", ua)
             c.setRequestProperty("Accept", "*/*")
             val code = c.responseCode
             if (code in 300..399) {

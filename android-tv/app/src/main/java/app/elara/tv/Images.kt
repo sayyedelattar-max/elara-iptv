@@ -24,6 +24,14 @@ object Images {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    @Volatile var loaded = 0
+    @Volatile var failedCount = 0
+    @Volatile var lastError = ""
+    private val colors = LruCache<String, Int>(400)
+
+    /** The average colour of an image already seen, for the screen's ambient glow. */
+    fun colorOf(url: String?): Int? = if (url == null) null else colors.get(url)
+
     fun init(ctx: Context) {
         dir = File(ctx.cacheDir, "img")
         dir.mkdirs()
@@ -32,7 +40,8 @@ object Images {
 
     fun clearFailures() = failed.clear()
 
-    fun load(view: ImageView, url: String?, w: Int, h: Int, placeholder: Drawable? = null) {
+    /** [onLoaded] runs on the main thread once the picture is on screen (so a placeholder can be hidden). */
+    fun load(view: ImageView, url: String?, w: Int, h: Int, placeholder: Drawable? = null, onLoaded: (() -> Unit)? = null) {
         if (url.isNullOrBlank() || !url.startsWith("http")) {
             view.tag = null
             view.setImageDrawable(placeholder)
@@ -43,6 +52,7 @@ object Images {
         if (hit != null) {
             view.tag = url
             view.setImageBitmap(hit)
+            onLoaded?.invoke()
             return
         }
         view.tag = url
@@ -52,21 +62,33 @@ object Images {
             val bmp = try {
                 fetch(url, w, h)
             } catch (e: Throwable) {
+                lastError = (e.message ?: e.javaClass.simpleName).take(60) + "  " + url.take(70)
                 null
             }
             if (bmp == null) {
                 failed.add(url)
+                failedCount++
             } else {
+                loaded++
                 mem.put(key, bmp)
+                colors.put(url, average(bmp))
                 Bg.ui {
                     if (view.tag == url) {
                         view.alpha = 0f
                         view.setImageBitmap(bmp)
-                        view.animate().alpha(1f).setDuration(160).start()
+                        view.animate().alpha(1f).setDuration(200).start()
+                        onLoaded?.invoke()
                     }
                 }
             }
         }
+    }
+
+    private fun average(b: Bitmap): Int {
+        val one = Bitmap.createScaledBitmap(b, 1, 1, true)
+        val c = one.getPixel(0, 0)
+        if (one !== b) one.recycle()
+        return c or 0xFF000000.toInt()
     }
 
     private fun fileFor(url: String): File {
@@ -77,7 +99,7 @@ object Images {
     private fun fetch(url: String, w: Int, h: Int): Bitmap? {
         val f = fileFor(url)
         if (!f.exists() || f.length() == 0L) {
-            val c = Net.open(url, 8000)
+            val c = Net.open(url, 8000, Net.BROWSER_UA)
             try {
                 val tmp = File(f.path + ".tmp")
                 var total = 0L

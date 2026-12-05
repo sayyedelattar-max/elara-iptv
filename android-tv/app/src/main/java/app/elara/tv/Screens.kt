@@ -15,6 +15,9 @@ interface Screen {
     fun onShow() {}
     fun onHide() {}
 
+    /** The app is leaving the screen (another activity opens, or the TV goes to Home). */
+    fun onPause() {}
+
     /** Put the remote's focus inside the page. */
     fun focusFirst() {}
 

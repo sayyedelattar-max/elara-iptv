@@ -7,6 +7,8 @@ No web view: video is decoded by the TV's own decoder, the interface is drawn na
 - Playlists: Xtream login or M3U link, stored on the device only.
 - Channel lists work like the Windows app: qualities of one channel merged (4K / FHD / HD), quality categories folded,
   order Provider / A-Z / Mine, categories can be hidden and moved. Provider data is never changed.
+- Side pane in Live TV: big picture, name, quality list, optional live preview (Settings > Live preview).
 - Look: dark grey glass; tint colour, strength, brightness and glass level in Settings > Appearance.
 - Remote: OK on a playing channel opens the list. Long-press OK on a channel or category for its menu.
-- Settings > About shows the last crash, if any.
+  Back goes up to the top bar first, then Home, then leaves.
+- Settings > About shows picture-loading counts and the last crash, if any.

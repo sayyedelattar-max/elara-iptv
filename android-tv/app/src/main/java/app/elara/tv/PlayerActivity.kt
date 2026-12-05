@@ -115,6 +115,9 @@ class PlayerActivity : Activity() {
     private lateinit var panel: LinearLayout
     private lateinit var panelCats: RecyclerView
     private lateinit var panelList: RecyclerView
+    private lateinit var panelQuality: RecyclerView
+    private lateinit var qualityBox: LinearLayout
+    private var qualityRowPos = -1
 
     private var player: ExoPlayer? = null
     private lateinit var pl: Playlist
@@ -272,9 +275,21 @@ class PlayerActivity : Activity() {
         panelList.itemAnimator = null
         panelList.clipToPadding = false
         panelList.setPadding(u(8), 0, u(8), u(30))
-        panel.addView(panelCats, lp(u(210), -1))
-        panel.addView(panelList, lp(u(430), -1))
-        root.addView(panel, FrameLayout.LayoutParams(u(700), -1, Gravity.START))
+        panel.addView(panelCats, lp(u(200), -1))
+        panel.addView(panelList, lp(u(410), -1))
+        // third column: the qualities of the channel the remote is on (move onto it with the arrow towards the video)
+        qualityBox = LinearLayout(this)
+        qualityBox.orientation = LinearLayout.VERTICAL
+        qualityBox.visibility = View.GONE
+        qualityBox.addView(label(this, L.t("quality.title"), 16, C.MUTED, true).also { it.setPadding(u(14), u(4), 0, u(8)) })
+        panelQuality = RecyclerView(this)
+        panelQuality.layoutManager = LinearLayoutManager(this)
+        panelQuality.itemAnimator = null
+        panelQuality.clipToPadding = false
+        panelQuality.setPadding(u(6), 0, u(6), u(30))
+        qualityBox.addView(panelQuality, lp(-1, 0).also { it.weight = 1f })
+        panel.addView(qualityBox, lp(u(230), -1))
+        root.addView(panel, FrameLayout.LayoutParams(u(880), -1, Gravity.START))
         setContentView(root)
     }
 
@@ -339,9 +354,9 @@ class PlayerActivity : Activity() {
                 r.open = pos == panelCat
                 r.setOnFocusChangeListener { _, f ->
                     r.paint(f)
-                    if (f) { panelPending.idx = pos; Bg.cancel(panelPending); Bg.later(240, panelPending) }
+                    if (f && pos != panelCat) { panelPending.idx = pos; Bg.cancel(panelPending); Bg.later(240, panelPending) }
                 }
-                r.setOnClickListener { Bg.cancel(panelPending); loadPanelCategory(pos); panelList.requestFocus() }
+                r.setOnClickListener { Bg.cancel(panelPending); if (pos != panelCat) loadPanelCategory(pos); focusPanelRow(0, 0) }
             },
         ).also { it.items = panelEntries }
         panelList.adapter = ListAdapter<Row>(
@@ -349,6 +364,8 @@ class PlayerActivity : Activity() {
             bind = { v, row, pos ->
                 val r = v as ChannelRow
                 r.bind(pos, row, pl, Lists.isFav(row, favs))
+                r.setPlaying(row.key == currentRow()?.key)
+                r.focusCb = { f -> if (f) showQualities(row, pos) }
                 r.setOnClickListener {
                     rows = panelRows
                     rowIdx = pos
@@ -391,15 +408,64 @@ class PlayerActivity : Activity() {
         panel.visibility = View.VISIBLE
         infoBar.visibility = View.GONE
         val cur = currentRow()
-        panelList.post {
-            val idx = panelRows.indexOfFirst { it.key == cur?.key }.coerceAtLeast(0)
-            (panelList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(idx, u(200))
-            panelList.post { panelList.findViewHolderForAdapterPosition(idx)?.itemView?.requestFocus() ?: panelList.requestFocus() }
+        val idx = panelRows.indexOfFirst { it.key == cur?.key }.coerceAtLeast(0)
+        (panelList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(idx, u(200))
+        focusPanelRow(idx, 0)
+    }
+
+    /** Puts the remote on a channel in the panel; the list may still be laying out, so it tries a few times. */
+    private fun focusPanelRow(idx: Int, tries: Int) {
+        panelList.postDelayed({
+            val v = panelList.findViewHolderForAdapterPosition(idx)?.itemView
+            if (v != null) v.requestFocus()
+            else if (tries < 8) focusPanelRow(idx, tries + 1)
+            else panelList.getChildAt(0)?.requestFocus()
+        }, 60)
+    }
+
+    /** Fills the quality column for the channel the remote is on; hidden when the channel has only one quality. */
+    private fun showQualities(row: Row, pos: Int) {
+        qualityRowPos = pos
+        if (!row.multi) {
+            qualityBox.visibility = View.GONE
+            return
         }
+        val auto = Prefs.qualityAuto(pl.id, row.key)
+        val cur = row.pick(pl.id)
+        val entries = ArrayList<Variant?>()
+        entries.add(null)
+        row.variants.forEach { entries.add(it) }
+        panelQuality.adapter = ListAdapter<Variant?>(
+            make = { CatRow(this) },
+            bind = { v, q, i ->
+                val r = v as CatRow
+                r.bind(if (q == null) L.t("quality.autoShort") else q.label + (if (q.hevc) "  H.265" else ""), 0, false)
+                r.open = if (q == null) auto else (!auto && q.item.id == cur.item.id)
+                r.setOnFocusChangeListener { _, f -> r.paint(f) }
+                r.setOnClickListener { pickQuality(row, qualityRowPos, q) }
+            },
+        ).also { it.items = entries }
+        qualityBox.visibility = View.VISIBLE
+    }
+
+    private fun pickQuality(row: Row, pos: Int, v: Variant?) {
+        if (v == null) {
+            Prefs.setQualityAuto(pl.id, row.key, true)
+            Prefs.setQuality(pl.id, row.key, "")
+        } else {
+            Prefs.setQualityAuto(pl.id, row.key, false)
+            Prefs.setQuality(pl.id, row.key, v.item.id)
+        }
+        rows = panelRows
+        rowIdx = pos.coerceIn(0, rows.size - 1)
+        attempt = 0; altFormat = false; stepDown = 0; rebuffers.clear()
+        closePanel()
+        startCurrent()
     }
 
     private fun closePanel() {
         panel.visibility = View.GONE
+        qualityBox.visibility = View.GONE
         root.requestFocus()
     }
 
@@ -667,7 +733,17 @@ class PlayerActivity : Activity() {
     // ------------------------------------------------------------------ keys
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        if (panel.visibility == View.VISIBLE) return super.dispatchKeyEvent(e)
+        if (panel.visibility == View.VISIBLE) {
+            val k = e.keyCode
+            val nav = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT ||
+                k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+            if (nav && currentFocus == null) {
+                // focus was lost: go back to the playing channel instead of letting Android pick the first category
+                if (e.action == KeyEvent.ACTION_DOWN) focusPanelRow(panelRows.indexOfFirst { it.key == currentRow()?.key }.coerceAtLeast(0), 0)
+                return true
+            }
+            return super.dispatchKeyEvent(e)
+        }
         val down = e.action == KeyEvent.ACTION_DOWN
         val p = player
         when (e.keyCode) {
