@@ -99,7 +99,18 @@ object Images {
     private fun fetch(url: String, w: Int, h: Int): Bitmap? {
         val f = fileFor(url)
         if (!f.exists() || f.length() == 0L) {
-            val c = Net.open(url, 8000, Net.BROWSER_UA)
+            var c: java.net.HttpURLConnection? = null
+            var last: Exception? = null
+            for (ua in listOf(Net.BROWSER_UA, "okhttp/4.9.3", Net.UA)) {
+                try {
+                    c = Net.open(url, 8000, ua)
+                    break
+                } catch (e: Exception) {
+                    last = e
+                    if (e is java.net.UnknownHostException) break
+                }
+            }
+            if (c == null) throw last ?: java.io.IOException("no answer")
             try {
                 val tmp = File(f.path + ".tmp")
                 var total = 0L

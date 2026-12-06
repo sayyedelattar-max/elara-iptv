@@ -55,8 +55,8 @@ class SettingRow(a: android.content.Context, title: String, value: String, badge
     }
 }
 
-/** A row of colour dots for the tint. */
-class SwatchRow(private val a: android.content.Context, title: String, private var selected: Int, private val onPick: (Int) -> Unit) : LinearLayout(a) {
+/** A row of colour dots; a dot with two colours shows a small gradient. */
+class SwatchRow(private val a: android.content.Context, title: String, private val fills: List<IntArray>, private var selected: Int, private val onPick: (Int) -> Unit) : LinearLayout(a) {
     private val dots = ArrayList<View>()
 
     init {
@@ -67,7 +67,7 @@ class SwatchRow(private val a: android.content.Context, title: String, private v
         addView(label(a, title, 20, C.TEXT), lp(0, -2).also { it.weight = 1f })
         val wrap = LinearLayout(a)
         wrap.clipChildren = false
-        for (i in Theme.HUES.indices) {
+        for (i in fills.indices) {
             val d = View(a)
             d.isClickable = true
             d.liftOnFocus(1.25f) { paintDot(i) }
@@ -80,15 +80,14 @@ class SwatchRow(private val a: android.content.Context, title: String, private v
     }
 
     private fun paintDot(i: Int) {
-        val hue = Theme.HUES[i]
-        val fill = if (hue < 0) 0xFF8A8A92.toInt() else android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.55f, 0.92f))
+        val c = fills[i]
         val on = i == selected
         val focused = dots[i].hasFocus()
-        dots[i].background = android.graphics.drawable.GradientDrawable().also {
-            it.shape = android.graphics.drawable.GradientDrawable.OVAL
-            it.setColor(fill)
-            it.setStroke(u(if (focused) 4 else 3), if (focused) C.FOCUS else if (on) C.TEXT else android.graphics.Color.TRANSPARENT)
-        }
+        val g = if (c.size > 1) android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, c)
+        else android.graphics.drawable.GradientDrawable().also { it.setColor(c[0]) }
+        g.shape = android.graphics.drawable.GradientDrawable.OVAL
+        g.setStroke(u(if (focused) 4 else 3), if (focused) C.FOCUS else if (on) C.TEXT else android.graphics.Color.TRANSPARENT)
+        dots[i].background = g
     }
 
     fun focusSelected() { dots.getOrNull(selected)?.requestFocus() }
@@ -169,6 +168,15 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             a.recreate()
         }
         add(lang)
+        val keys = listOf("left", "right", "ok")
+        val listKey = SettingRow(a, L.t("set.listKey"), L.t("key." + Prefs.listKey))
+        val stepKey = { d: Int ->
+            Prefs.listKey = keys[(keys.indexOf(Prefs.listKey) + d + keys.size) % keys.size]
+            listKey.setValue(L.t("key." + Prefs.listKey))
+        }
+        listKey.setOnClickListener { stepKey(1) }
+        listKey.onAdjust(stepKey)
+        add(listKey)
         val fmt = SettingRow(a, L.t("set.liveFormat"), if (Prefs.liveHls) "HLS (m3u8)" else "TS")
         fmt.setOnClickListener { Prefs.liveHls = !Prefs.liveHls; fmt.setValue(if (Prefs.liveHls) "HLS (m3u8)" else "TS") }
         add(fmt)
@@ -205,12 +213,23 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(prev)
 
         title(L.t("set.appearance"))
-        lateinit var swatches: SwatchRow
-        swatches = SwatchRow(a, L.t("theme.tint"), Theme.HUES.indexOf(Prefs.themeHue).coerceAtLeast(0)) { i ->
-            Prefs.themeHue = Theme.HUES[i]
-            restyleKeepingPlace(swatches)
+        lateinit var themes: SwatchRow
+        val presetFills = Theme.PRESETS.map { intArrayOf(it.top, it.bottom) } + listOf(intArrayOf(0xFF76767E.toInt(), 0xFF26262A.toInt()))
+        themes = SwatchRow(a, L.t("theme.preset"), presetFills, Prefs.themePreset.coerceIn(0, Theme.PRESETS.size)) { i ->
+            Prefs.themePreset = i
+            restyleKeepingPlace(themes)
         }
-        add(swatches)
+        add(themes)
+        if (Prefs.themePreset >= Theme.PRESETS.size) {
+            // Graphite: pick the tint yourself
+            lateinit var swatches: SwatchRow
+            val hueFills = Theme.HUES.map { h -> intArrayOf(if (h < 0) 0xFF8A8A92.toInt() else android.graphics.Color.HSVToColor(floatArrayOf(h.toFloat(), 0.55f, 0.92f))) }
+            swatches = SwatchRow(a, L.t("theme.tint"), hueFills, Theme.HUES.indexOf(Prefs.themeHue).coerceAtLeast(0)) { i ->
+                Prefs.themeHue = Theme.HUES[i]
+                restyleKeepingPlace(swatches)
+            }
+            add(swatches)
+        }
         fun stepper(titleKey: String, names: List<String>, get: () -> Int, set: (Int) -> Unit) {
             lateinit var row: SettingRow
             val step = { d: Int ->
@@ -222,7 +241,7 @@ class SettingsScreen(private val a: MainActivity) : Screen {
             row.onAdjust(step)
             add(row)
         }
-        stepper("theme.strength", (0..3).map { "theme.t$it" }, { Prefs.themeTint }, { Prefs.themeTint = it })
+        if (Prefs.themePreset >= Theme.PRESETS.size) stepper("theme.strength", (0..3).map { "theme.t$it" }, { Prefs.themeTint }, { Prefs.themeTint = it })
         stepper("theme.brightness", (0..4).map { "theme.l$it" }, { Prefs.themeLevel }, { Prefs.themeLevel = it })
         stepper("theme.glass", (0..2).map { "theme.g$it" }, { Prefs.themeGlass }, { Prefs.themeGlass = it })
 

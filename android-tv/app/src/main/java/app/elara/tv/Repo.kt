@@ -78,6 +78,7 @@ object Repo {
         say(L.t("sync.account"))
         val acc = api.account()
         if (!acc.ok) throw IOException(acc.message)
+        Prefs.setExpiry(pl.id, acc.expires)
 
         val cats = ArrayList<Pair<Int, List<Category>>>()
         var failure: Exception? = null
@@ -134,6 +135,7 @@ object Repo {
     }
 
     fun friendly(e: Exception): String = when (e) {
+        is NetTimeout -> L.t(if (e.phase == "connect") "err.timeoutConnect" else "err.timeoutWait", e.host, e.seconds)
         is UnknownHostException -> L.t("err.host")
         is SocketTimeoutException -> L.t("err.timeout")
         is SSLException -> L.t("err.ssl")

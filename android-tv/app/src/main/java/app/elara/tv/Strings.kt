@@ -38,7 +38,7 @@ val EN: Map<String, String> = mapOf(
     "err.host" to "Cannot reach the server. Check the address and your internet connection.",
     "err.timeout" to "The server took too long to answer.",
     "err.ssl" to "Secure connection failed. Try http:// instead of https://.",
-    "player.hintLive" to "OK: channel list   ·   Up / Down: change channel   ·   Right: options",
+    "player.hintLive" to "%s: channel list   ·   Up / Down: change channel   ·   %s: options",
     "player.hintVod" to "OK: pause   ·   Left / Right: skip   ·   Down: options",
     "player.error" to "Can't play this stream.", "player.reconnecting" to "Reconnecting…",
     "player.noAudio" to "No sound: this TV cannot decode %s audio", "player.resumed" to "Resumed from %s",
@@ -65,6 +65,11 @@ val EN: Map<String, String> = mapOf(
     "theme.glass" to "Glass", "theme.g0" to "Matte", "theme.g1" to "Soft", "theme.g2" to "Clear",
     "quality.title" to "Quality", "quality.autoShort" to "Auto", "pane.hint" to "OK on a quality plays it.",
     "set.livePreview" to "Live preview beside the channel list", "set.images" to "Pictures: %d loaded, %d failed",
+    "err.timeoutConnect" to "Could not connect to %s (no answer after %d s). The server may be down, or blocked on this network. Try Test connection.",
+    "err.timeoutWait" to "Connected to %s, but it did not answer within %d s. Try Test connection.",
+    "form.test" to "Test connection", "form.testing" to "Testing…",
+    "theme.preset" to "Theme", "set.listKey" to "Key that opens the channel list", "key.left" to "Left", "key.right" to "Right", "key.ok" to "OK",
+    "hm.expires" to "Subscription ends %s", "epg.now" to "Now", "epg.next" to "Next",
 )
 
 val AR: Map<String, String> = mapOf(
@@ -105,7 +110,7 @@ val AR: Map<String, String> = mapOf(
     "err.host" to "تعذّر الوصول إلى الخادم. تحقق من العنوان ومن اتصال الإنترنت.",
     "err.timeout" to "استغرق الخادم وقتاً طويلاً في الرد.",
     "err.ssl" to "فشل الاتصال الآمن. جرّب http:// بدلاً من https://.",
-    "player.hintLive" to "OK: قائمة القنوات   ·   أعلى / أسفل: تغيير القناة   ·   يمين: الخيارات",
+    "player.hintLive" to "%s: قائمة القنوات   ·   أعلى / أسفل: تغيير القناة   ·   %s: الخيارات",
     "player.hintVod" to "OK: إيقاف مؤقت   ·   يسار / يمين: تقديم وتأخير   ·   أسفل: الخيارات",
     "player.error" to "تعذّر تشغيل هذا البث.", "player.reconnecting" to "جارٍ إعادة الاتصال…",
     "player.noAudio" to "لا يوجد صوت: هذا التلفاز لا يدعم فك ترميز صوت %s", "player.resumed" to "تم الاستئناف من %s",
@@ -132,4 +137,9 @@ val AR: Map<String, String> = mapOf(
     "theme.glass" to "شفافية الزجاج", "theme.g0" to "مطفي", "theme.g1" to "ناعم", "theme.g2" to "شفاف",
     "quality.title" to "الجودة", "quality.autoShort" to "تلقائي", "pane.hint" to "اضغط OK على جودة لتشغيلها.",
     "set.livePreview" to "معاينة حية بجانب قائمة القنوات", "set.images" to "الصور: %d تم تحميلها، %d فشلت",
+    "err.timeoutConnect" to "تعذّر الاتصال بـ %s (لا رد بعد %d ثانية). قد يكون الخادم متوقفاً أو محجوباً على هذه الشبكة. جرّب اختبار الاتصال.",
+    "err.timeoutWait" to "تم الاتصال بـ %s لكنه لم يرد خلال %d ثانية. جرّب اختبار الاتصال.",
+    "form.test" to "اختبار الاتصال", "form.testing" to "جارٍ الاختبار…",
+    "theme.preset" to "السمة", "set.listKey" to "زر فتح قائمة القنوات", "key.left" to "يسار", "key.right" to "يمين", "key.ok" to "OK",
+    "hm.expires" to "ينتهي الاشتراك في %s", "epg.now" to "الآن", "epg.next" to "التالي",
 )

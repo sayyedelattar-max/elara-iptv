@@ -12,6 +12,23 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Calendar
 
+/** A big colourful tile for a section. */
+class Tile(a: MainActivity, c1: Int, c2: Int, iconKind: Int, title: String, sub: String, sub2: String) : FrameLayout(a) {
+    init {
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).also { it.cornerRadius = u(22).toFloat() }
+        clipChildren = false
+        addView(icon(a, iconKind, 42, Color.WHITE), LayoutParams(u(42), u(42), Gravity.TOP or Gravity.START).also { it.setMargins(u(22), u(18), u(22), 0) })
+        val col = LinearLayout(a)
+        col.orientation = LinearLayout.VERTICAL
+        col.addView(label(a, title, 26, Color.WHITE, true))
+        col.addView(label(a, sub, 15, 0xE6FFFFFF.toInt()), lp(-2, -2).m(0, 3, 0, 0))
+        if (sub2.isNotEmpty()) col.addView(label(a, sub2, 13, 0xB3FFFFFF.toInt()), lp(-2, -2).m(0, 2, 0, 0))
+        addView(col, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).also { it.setMargins(u(22), 0, u(22), u(16)) })
+        isClickable = true
+        liftOnFocus(1.07f) { foreground = if (it) rr(0x2EFFFFFF, 22, 2, 0x99FFFFFF.toInt()) else null }
+    }
+}
+
 /** The home page: greeting, a big "pick up where you left off" card, then rows. Same structure as the Windows app. */
 class HomeScreen(private val a: MainActivity) : Screen {
     private val scroll = ScrollView(a)
@@ -47,6 +64,7 @@ class HomeScreen(private val a: MainActivity) : Screen {
     private class Data(
         val pl: Playlist?, val hero: Hero?, val favs: List<Row>, val recents: List<Hist>, val cont: List<Hist>,
         val newMovies: List<Item>, val newSeries: List<Item>,
+        val counts: IntArray = IntArray(3), val synced: Long = 0, val expires: Long = 0,
     )
 
     private fun rebuild() {
@@ -78,7 +96,8 @@ class HomeScreen(private val a: MainActivity) : Screen {
                     }
                     else -> null
                 }
-                Data(pl, hero, favRows, recents, cont, s.latest(pl.id, MOVIE, 20), s.latest(pl.id, SERIES, 20))
+                Data(pl, hero, favRows, recents, cont, s.latest(pl.id, MOVIE, 20), s.latest(pl.id, SERIES, 20),
+                    intArrayOf(s.count(pl.id, LIVE), s.count(pl.id, MOVIE), s.count(pl.id, SERIES)), pl.synced, Prefs.expiry(pl.id))
             }
             Bg.ui { render(d) }
         }
@@ -113,6 +132,7 @@ class HomeScreen(private val a: MainActivity) : Screen {
         col.addView(label(a, greeting(), 17, C.MUTED).also { it.setPadding(u(56), u(4), u(56), u(10)) })
         col.addView(heroCard(d.hero))
         d.hero?.let { Ambient.focus(it.title, it.img) }
+        col.addView(tilesRow(d))
 
         if (d.cont.isNotEmpty()) {
             col.addView(section(L.t("hm.continue")))
@@ -157,6 +177,13 @@ class HomeScreen(private val a: MainActivity) : Screen {
         if (d.newMovies.isEmpty() && d.newSeries.isEmpty() && d.favs.isEmpty() && d.recents.isEmpty()) {
             col.addView(note(Repo.status ?: L.t("hm.empty")))
         }
+        if (d.expires > 0) {
+            val f = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(d.expires))
+            val t = label(a, L.t("hm.expires", f), 15, C.MUTED)
+            t.gravity = Gravity.CENTER
+            t.setPadding(0, u(26), 0, 0)
+            col.addView(t, LinearLayout.LayoutParams(-1, -2))
+        }
         // the rows rise in one after another (only when the page is first drawn, not on every refresh)
         if (firstDraw) {
             for (i in 0 until col.childCount) {
@@ -172,6 +199,24 @@ class HomeScreen(private val a: MainActivity) : Screen {
     }
 
     private var firstDraw = true
+
+    private fun tilesRow(d: Data): View {
+        val row = LinearLayout(a)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.clipChildren = false
+        row.layoutParams = LinearLayout.LayoutParams(-1, u(150)).m(56, 14, 56, 6)
+        val updated = if (d.synced > 0) L.t("set.updated", android.text.format.DateUtils.getRelativeTimeSpanString(d.synced, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)) else ""
+        val live = Tile(a, 0xFF14B8C6.toInt(), 0xFF2563EB.toInt(), Icons.LIVE, L.t("tab.live"), L.t("home.channels", L.num(d.counts[0])), updated)
+        val movies = Tile(a, 0xFF8B5CF6.toInt(), 0xFFD946EF.toInt(), Icons.MOVIE, L.t("tab.movies"), L.t("home.titles", L.num(d.counts[1])), "")
+        val series = Tile(a, 0xFFF59E0B.toInt(), 0xFFEF4444.toInt(), Icons.SERIES, L.t("tab.series"), L.t("home.titles", L.num(d.counts[2])), "")
+        live.setOnClickListener { a.switchTab(1) }
+        movies.setOnClickListener { a.switchTab(2) }
+        series.setOnClickListener { a.switchTab(3) }
+        row.addView(live, LinearLayout.LayoutParams(0, -1, 1.3f).m(0, 0, 14, 0))
+        row.addView(movies, LinearLayout.LayoutParams(0, -1, 1f).m(0, 0, 14, 0))
+        row.addView(series, LinearLayout.LayoutParams(0, -1, 1f))
+        return row
+    }
 
     private fun channelRow(pl: Playlist, entries: List<Triple<String, String, () -> Unit>>): View {
         val rv = horizontalRow(a, 200)

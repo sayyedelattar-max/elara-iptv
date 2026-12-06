@@ -68,6 +68,9 @@ class LivePane(private val a: MainActivity) : LinearLayout(a) {
     val surface = SurfaceView(a)
     private val nameV = label(a, "", 24, C.TEXT, true)
     private val sub = label(a, "", 15, C.MUTED)
+    private val nowHead = label(a, "", 14, C.MUTED, true)
+    private val nowTitle = label(a, "", 18, C.TEXT)
+    private val nextLine = label(a, "", 14, C.MUTED)
     private val qTitle = label(a, L.t("quality.title"), 16, C.MUTED, true)
     private val qRv = RecyclerView(a)
     private val hint = label(a, L.t("pane.hint"), 14, C.MUTED)
@@ -102,11 +105,18 @@ class LivePane(private val a: MainActivity) : LinearLayout(a) {
         card.addView(logo, FrameLayout.LayoutParams(-1, -1))
         surface.visibility = View.GONE
         card.addView(surface, FrameLayout.LayoutParams(-1, -1))
-        addView(card, lp(-1, u(176)))
+        addView(card, lp(-1, u(216)))
         nameV.maxLines = 2
         nameV.ellipsize = android.text.TextUtils.TruncateAt.END
         addView(nameV, lp(-1, -2).m(4, 14, 4, 0))
         addView(sub, lp(-1, -2).m(4, 4, 4, 0))
+        nowTitle.maxLines = 2
+        nowTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        nextLine.maxLines = 2
+        nextLine.ellipsize = android.text.TextUtils.TruncateAt.END
+        addView(nowHead, lp(-1, -2).m(4, 12, 4, 0))
+        addView(nowTitle, lp(-1, -2).m(4, 2, 4, 0))
+        addView(nextLine, lp(-1, -2).m(4, 6, 4, 0))
         qTitle.visibility = View.GONE
         addView(qTitle, lp(-2, -2).m(4, 16, 0, 6))
         qRv.layoutManager = LinearLayoutManager(a)
@@ -132,6 +142,9 @@ class LivePane(private val a: MainActivity) : LinearLayout(a) {
             hint.visibility = View.GONE
             logo.setImageDrawable(null)
             mono.text = ""
+            nowHead.text = ""
+            nowTitle.text = ""
+            nextLine.text = ""
             return
         }
         val v = r.pick(pl.id)
@@ -139,7 +152,19 @@ class LivePane(private val a: MainActivity) : LinearLayout(a) {
         mono.text = initials(r.name)
         mono.visibility = View.VISIBLE
         val img = v.item.img.ifBlank { r.variants[0].item.img }
-        Images.load(logo, img, u(330), u(176), null) { mono.visibility = View.GONE }
+        Images.load(logo, img, u(380), u(216), null) { mono.visibility = View.GONE }
+        nowHead.text = ""
+        nowTitle.text = ""
+        nextLine.text = ""
+        Epg.load(pl, v.item.id) { list ->
+            if (row === r && list.isNotEmpty()) {
+                val now = list[0]
+                nowHead.text = L.t("epg.now") + "  ·  " + Epg.timeText(a, now)
+                nowTitle.text = now.title
+                val next = list.getOrNull(1)
+                nextLine.text = if (next == null) "" else L.t("epg.next") + "  ·  " + next.title
+            }
+        }
         if (r.multi) {
             sub.text = r.variants.joinToString("  ·  ") { it.label }.take(60)
             val entries = ArrayList<Variant?>()

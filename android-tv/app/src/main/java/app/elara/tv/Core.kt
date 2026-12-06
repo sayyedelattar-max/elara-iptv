@@ -108,6 +108,19 @@ object Prefs {
     fun setQualityAuto(pl: String, key: String, on: Boolean) { sp.edit().putBoolean("qa|$pl|$key", on).apply() }
 
     // ---- look (see Theme.kt)
+    /** 0..n-1 = a ready-made colour scheme, n = "Graphite" (grey you tint yourself). */
+    var themePreset: Int
+        get() = sp.getInt("themePreset", 0)
+        set(v) { sp.edit().putInt("themePreset", v).apply() }
+
+    /** Which arrow opens the channel list while watching ("left", "right" or "ok"). OK keeps its normal meaning by default. */
+    var listKey: String
+        get() = sp.getString("listKey", "left") ?: "left"
+        set(v) { sp.edit().putString("listKey", v).apply() }
+
+    fun expiry(pl: String): Long = sp.getLong("exp|$pl", 0L)
+    fun setExpiry(pl: String, ms: Long) { sp.edit().putLong("exp|$pl", ms).apply() }
+
     var themeHue: Int
         get() = sp.getInt("themeHue", -1)
         set(v) { sp.edit().putInt("themeHue", v).apply() }

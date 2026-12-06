@@ -61,6 +61,9 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
     private val logo = ImageView(a)
     private val mono = label(a, "", 20, C.MUTED, true)
     private val name = label(a, "", 20, C.TEXT)
+    private val epg = label(a, "", 14, C.MUTED)
+    private var boundId = ""
+    private val epgAsk = Runnable { }
     private val tag = label(a, "", 12, C.TEXT, true)
     private val star = IconView(a, Icons.STAR_FILLED, 0xFFFFD60A.toInt())
     private var moving = false
@@ -73,7 +76,7 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        layoutParams = RecyclerView.LayoutParams(-1, u(72))
+        layoutParams = RecyclerView.LayoutParams(-1, u(78))
         setPadding(u(18), u(6), u(18), u(6))
         num.gravity = Gravity.CENTER
         addView(num, lp(u(44), -2))
@@ -87,7 +90,13 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
         addView(box, lp(u(80), u(54)).m(6, 0, 16, 0))
         name.maxLines = 1
         name.ellipsize = android.text.TextUtils.TruncateAt.END
-        addView(name, lp(0, -2).also { it.weight = 1f })
+        epg.maxLines = 1
+        epg.ellipsize = android.text.TextUtils.TruncateAt.END
+        val texts = LinearLayout(a)
+        texts.orientation = VERTICAL
+        texts.addView(name)
+        texts.addView(epg, lp(-1, -2).m(0, 3, 0, 0))
+        addView(texts, lp(0, -2).also { it.weight = 1f })
         tag.setPadding(u(9), u(3), u(9), u(3))
         tag.background = rr(0x33FFFFFF, 7, 1, C.STROKE)
         addView(tag, lp(-2, -2).m(10, 0, 0, 0))
@@ -118,6 +127,16 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
         mono.text = initials(row.name)
         mono.visibility = View.VISIBLE
         Images.load(logo, img, u(80), u(54), null) { mono.visibility = View.GONE }
+        // what is on now: asked for only once the row has rested on screen for a moment (so fast scrolling asks for nothing)
+        boundId = v.item.id
+        val id = boundId
+        val shown = Epg.known(pl, id)
+        epg.text = shown?.firstOrNull()?.title ?: ""
+        if (shown == null) {
+            epg.postDelayed({
+                if (boundId == id) Epg.load(pl, id) { list -> if (boundId == id) epg.text = list.firstOrNull()?.title ?: "" }
+            }, 300)
+        }
         star.visibility = if (fav) View.VISIBLE else View.INVISIBLE
     }
 
@@ -223,7 +242,7 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
         catRv.setPadding(u(4), u(6), u(12), u(30))
         catRv.itemAnimator = null
         catRv.overScrollMode = View.OVER_SCROLL_NEVER
-        root.addView(catRv, lp(u(300), -1))
+        root.addView(catRv, lp(u(270), -1))
 
         right.orientation = LinearLayout.VERTICAL
         right.clipChildren = false
@@ -278,7 +297,7 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
         right.addView(frame, lp(-1, 0).also { it.weight = 1f })
         root.addView(right, lp(0, -1).also { it.weight = 1f })
         pane?.let { pn ->
-            root.addView(pn, lp(u(340), -1).m(8, 0, 0, 0))
+            root.addView(pn, lp(u(400), -1).m(8, 0, 0, 0))
             pn.onPick = { row, v -> pickFromPane(row, v) }
             preview = LivePreview(a, pn.surface) { pn.previewShown() }
         }

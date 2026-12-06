@@ -33,6 +33,7 @@ class PlaylistFormScreen(private val a: MainActivity) : Screen {
     private val typeX = Pill(a, L.t("form.xtream"), false, 19)
     private val typeM = Pill(a, L.t("form.m3uType"), false, 19)
     private val save = Pill(a, L.t("form.save"), true, 22)
+    private val test = Pill(a, L.t("form.test"), true, 22)
     private var showPass = false
     private var busy = false
 
@@ -101,7 +102,9 @@ class PlaylistFormScreen(private val a: MainActivity) : Screen {
         buttons.addView(save, lp(-2, -2).m(0, 0, 14, 0))
         val cancel = Pill(a, L.t("common.cancel"), true, 22)
         cancel.setOnClickListener { a.pop() }
-        buttons.addView(cancel)
+        buttons.addView(cancel, lp(-2, -2).m(0, 0, 14, 0))
+        buttons.addView(test)
+        test.setOnClickListener { runTest() }
         col.addView(buttons, lp(w, -2))
         save.setOnClickListener { submit() }
         setType(true)
@@ -127,6 +130,36 @@ class PlaylistFormScreen(private val a: MainActivity) : Screen {
         pass.setSelection(pos.coerceIn(0, pass.text.length))
         eye.kind = if (showPass) Icons.EYE_OFF else Icons.EYE
         eye.invalidate()
+    }
+
+    /** Shows what happens between this TV and the server, step by step. */
+    private fun runTest() {
+        if (busy) return
+        val srv = Net.normalizeServer(server.text.toString())
+        val url: String
+        val shown: String
+        if (xtream) {
+            if (srv.isEmpty()) { status.setTextColor(C.RED); status.text = L.t("form.missing"); return }
+            url = "$srv/player_api.php?username=" + java.net.URLEncoder.encode(user.text.toString().trim(), "UTF-8") + "&password=" + java.net.URLEncoder.encode(pass.text.toString(), "UTF-8")
+            shown = "$srv/player_api.php?username=…&password=…"
+        } else {
+            url = m3u.text.toString().trim()
+            if (!url.startsWith("http", true)) { status.setTextColor(C.RED); status.text = L.t("form.badUrl"); return }
+            shown = url.substringBefore('?')
+        }
+        busy = true
+        status.setTextColor(C.MUTED)
+        status.text = L.t("form.testing")
+        Bg.io {
+            val report = try { Net.diagnose(a, url, shown) } catch (e: Exception) { "Test failed: ${e.javaClass.simpleName}: ${e.message}" }
+            Bg.ui {
+                busy = false
+                status.text = ""
+                val d = android.app.AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert).setTitle(L.t("form.test")).setMessage(report).setPositiveButton("OK", null).create()
+                d.window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_LTR
+                d.show()
+            }
+        }
     }
 
     private fun submit() {

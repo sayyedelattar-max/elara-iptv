@@ -236,7 +236,7 @@ class PlayerActivity : Activity() {
         top.addView(infoNum, lp(-2, -2).m(0, 0, 16, 0))
         top.addView(infoName, lp(-2, -2))
         top.addView(infoTag, lp(-2, -2).m(16, 0, 0, 0))
-        infoHint = label(this, L.t("player.hintLive"), 15, C.MUTED)
+        infoHint = label(this, L.t("player.hintLive", L.t("key." + Prefs.listKey), L.t("key." + (if (Prefs.listKey == "right") "left" else "right"))), 15, C.MUTED)
         infoBar.addView(top)
         infoBar.addView(infoHint, lp(-2, -2).m(0, 8, 0, 0))
         infoBar.visibility = View.GONE
@@ -749,7 +749,9 @@ class PlayerActivity : Activity() {
         when (e.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_SELECT -> {
                 if (down && e.repeatCount == 0) {
-                    if (live) openPanel() else if (p != null) { if (p.isPlaying) p.pause() else p.play(); showVodBar() }
+                    if (!live) { if (p != null) { if (p.isPlaying) p.pause() else p.play(); showVodBar() } }
+                    else if (listKey() == "ok") openPanel()
+                    else currentRow()?.let { showInfo(it, currentVariant(it)) } // OK is a plain key here: it just shows what is on
                 }
                 return true
             }
@@ -757,15 +759,18 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) { if (live) zap(1) else showOptions() }; return true }
             KeyEvent.KEYCODE_CHANNEL_UP -> { if (down && live) zap(1); return true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (down && live) zap(-1); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (down) { if (live) currentRow()?.let { showInfo(it, currentVariant(it)) } else seekBy(-1, e.repeatCount) }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val side = if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) "left" else "right"
+                if (down) {
+                    if (!live) seekBy(if (side == "right") 1 else -1, e.repeatCount)
+                    else if (side == listKey()) openPanel()
+                    else showOptions()
+                }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (down) { if (live) showOptions() else seekBy(1, e.repeatCount) }
-                return true
-            }
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { if (down) showOptions(); return true }
+            KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_LAST_CHANNEL -> { if (down && live) openPanel(); return true }
+            KeyEvent.KEYCODE_MENU -> { if (down) showOptions(); return true }
+            KeyEvent.KEYCODE_INFO -> { if (down && live) currentRow()?.let { showInfo(it, currentVariant(it)) }; return true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (down && p != null) { if (p.isPlaying) p.pause() else p.play() }; return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) p?.play(); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) p?.pause(); return true }
@@ -777,6 +782,11 @@ class PlayerActivity : Activity() {
         }
         return super.dispatchKeyEvent(e)
     }
+
+    /** The arrow (or OK) that opens the channel list; the other arrow opens the options. */
+    private fun listKey(): String = Prefs.listKey
+
+    private fun optionsKey(): String = if (listKey() == "right") "left" else "right"
 
     /** Holding a key makes the jumps bigger: 10 s, then 30 s, then a minute. */
     private fun seekBy(dir: Int, repeat: Int) {

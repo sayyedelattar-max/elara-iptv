@@ -15,6 +15,9 @@ data class Account(
     val message: String,
 )
 
+/** One programme in a channel's guide; times in milliseconds. */
+data class Program(val title: String, val start: Long, val end: Long)
+
 data class SeriesInfo(val plot: String, val img: String, val rating: String, val genre: String, val episodes: List<Episode>)
 
 data class VodInfo(val plot: String, val genre: String, val rating: String, val duration: String, val year: String, val cast: String)
@@ -107,6 +110,36 @@ class XtreamApi(private val server: String, private val user: String, private va
                 }
             }
         }
+    }
+
+    /** What is on now and next for one channel (empty when the provider has no guide for it). */
+    fun shortEpg(streamId: String, limit: Int = 3): List<Program> = read(api("get_short_epg", "&stream_id=$streamId&limit=$limit"), 10000) { r ->
+        val out = ArrayList<Program>()
+        if (r.peek() == JsonToken.BEGIN_OBJECT) {
+            r.beginObject()
+            while (r.hasNext()) {
+                if (r.nextName() == "epg_listings" && r.peek() == JsonToken.BEGIN_ARRAY) {
+                    eachObject(r) { m ->
+                        val start = m["start_timestamp"]?.toLongOrNull() ?: 0L
+                        val end = m["stop_timestamp"]?.toLongOrNull() ?: 0L
+                        if (start > 0 && end > start) out.add(Program(decode(m["title"] ?: ""), start * 1000, end * 1000))
+                    }
+                } else {
+                    r.skipValue()
+                }
+            }
+            r.endObject()
+        } else {
+            r.skipValue()
+        }
+        out.sortedBy { it.start }
+    }
+
+    /** Guide texts come base64-encoded; plain text is passed through. */
+    private fun decode(t: String): String = try {
+        String(android.util.Base64.decode(t, android.util.Base64.DEFAULT), Charsets.UTF_8).trim().ifEmpty { t }
+    } catch (e: Exception) {
+        t
     }
 
     fun vodInfo(id: String): VodInfo = read(api("get_vod_info", "&vod_id=$id"), 20000) { r ->
