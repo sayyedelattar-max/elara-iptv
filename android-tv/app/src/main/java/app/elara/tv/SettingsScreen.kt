@@ -213,6 +213,19 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         add(prev)
 
         title(L.t("set.appearance"))
+        lateinit var styleRow: SettingRow
+        styleRow = SettingRow(a, L.t("set.style"), L.t(if (Prefs.style == 1) "style.apple" else "style.vivid"))
+        styleRow.setOnClickListener {
+            if (Prefs.style == 0) {
+                Prefs.style = 1
+                Prefs.themePreset = Theme.APPLE
+            } else {
+                Prefs.style = 0
+                if (Prefs.themePreset == Theme.APPLE) Prefs.themePreset = 0
+            }
+            restyleKeepingPlace(styleRow)
+        }
+        add(styleRow)
         lateinit var themes: SwatchRow
         val presetFills = Theme.PRESETS.map { intArrayOf(it.top, it.bottom) } + listOf(intArrayOf(0xFF76767E.toInt(), 0xFF26262A.toInt()))
         themes = SwatchRow(a, L.t("theme.preset"), presetFills, Prefs.themePreset.coerceIn(0, Theme.PRESETS.size)) { i ->
@@ -244,6 +257,25 @@ class SettingsScreen(private val a: MainActivity) : Screen {
         if (Prefs.themePreset >= Theme.PRESETS.size) stepper("theme.strength", (0..3).map { "theme.t$it" }, { Prefs.themeTint }, { Prefs.themeTint = it })
         stepper("theme.brightness", (0..4).map { "theme.l$it" }, { Prefs.themeLevel }, { Prefs.themeLevel = it })
         stepper("theme.glass", (0..2).map { "theme.g$it" }, { Prefs.themeGlass }, { Prefs.themeGlass = it })
+
+        title(L.t("set.remote"))
+        val remote = SettingRow(a, L.t("set.remoteUse"), onOff(Prefs.remoteOn))
+        remote.setOnClickListener {
+            Prefs.remoteOn = !Prefs.remoteOn
+            if (Prefs.remoteOn) RemoteBridge.start(a) else RemoteBridge.stop()
+            rebuild()
+        }
+        add(remote)
+        if (Prefs.remoteOn) {
+            add(SettingRow(a, L.t("set.remoteAddress"), RemoteBridge.address() ?: "—"))
+            val pinRow = SettingRow(a, L.t("set.remotePin"), RemoteBridge.pin())
+            pinRow.setOnClickListener { Prefs.newRemotePin(); rebuild() }
+            add(pinRow)
+            val hint = label(a, L.t("set.remoteHint"), 14, C.MUTED)
+            hint.setLineSpacing(0f, 1.15f)
+            hint.setPadding(u(8), u(4), u(8), 0)
+            col.addView(hint)
+        }
 
         title(L.t("set.about"))
         val ver = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (e: Exception) { "" }

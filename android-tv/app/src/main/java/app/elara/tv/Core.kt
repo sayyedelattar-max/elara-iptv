@@ -9,6 +9,11 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Small helpers for running work off the main thread (no extra libraries: the TV box is weak). */
+/** The product name shown inside the app. Change it here (and the launcher label in the manifest) to rename. */
+object AppInfo {
+    const val NAME = "Elara"
+}
+
 object Bg {
     private val pool = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
@@ -78,6 +83,24 @@ object Prefs {
         get() = sp.getInt("lastTab", 0)
         set(v) { sp.edit().putInt("lastTab", v).apply() }
 
+    // ---- phone remote (see RemoteBridge.kt)
+    var remoteOn: Boolean
+        get() = sp.getBoolean("remoteOn", false)
+        set(v) { sp.edit().putBoolean("remoteOn", v).apply() }
+
+    /** Four digits, made once and shown on the TV; the phone must send it with every command. */
+    val remotePin: String
+        get() {
+            var p = sp.getString("remotePin", "") ?: ""
+            if (p.length != 4) {
+                p = (1000 + java.security.SecureRandom().nextInt(9000)).toString()
+                sp.edit().putString("remotePin", p).apply()
+            }
+            return p
+        }
+
+    fun newRemotePin() { sp.edit().remove("remotePin").apply() }
+
     // ---- how channel lists are shown (display only: the provider's own list is never changed)
 
     /** One entry per channel, with its qualities folded in. Off = every provider line as it is. */
@@ -108,6 +131,11 @@ object Prefs {
     fun setQualityAuto(pl: String, key: String, on: Boolean) { sp.edit().putBoolean("qa|$pl|$key", on).apply() }
 
     // ---- look (see Theme.kt)
+    /** 0 = tabs along the top (colourful), 1 = sidebar like the Apple TV / macOS apps. */
+    var style: Int
+        get() = sp.getInt("style", 0)
+        set(v) { sp.edit().putInt("style", v).apply() }
+
     /** 0..n-1 = a ready-made colour scheme, n = "Graphite" (grey you tint yourself). */
     var themePreset: Int
         get() = sp.getInt("themePreset", 0)

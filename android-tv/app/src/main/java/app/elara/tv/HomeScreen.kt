@@ -49,6 +49,16 @@ class HomeScreen(private val a: MainActivity) : Screen {
     override fun onShow() = rebuild()
     override fun onDataChanged() = rebuild()
 
+    /** Menu key on a "continue watching" card: take it off the list. */
+    override fun onMenuKey(): Boolean {
+        val h = a.currentFocus?.tag as? Hist ?: return false
+        val pl = Repo.active() ?: return false
+        Repo.store.removeHist(pl.id, h.key)
+        Sys.toast(a, L.t("home.removed"))
+        rebuild()
+        return true
+    }
+
     override fun focusFirst() {
         (heroPlay ?: firstFocusable(col))?.requestFocus()
     }
@@ -142,13 +152,8 @@ class HomeScreen(private val a: MainActivity) : Screen {
                 bind = { v, h, _ ->
                     val p = v as Poster
                     p.bind(h.title, h.img, if (h.dur > 0) h.pos.toFloat() / h.dur else -1f)
+                    p.tag = h
                     p.setOnClickListener { Play.hist(a, pl, h) }
-                    p.setOnLongClickListener {
-                        Repo.store.removeHist(pl.id, h.key)
-                        Sys.toast(a, L.t("home.removed"))
-                        rebuild()
-                        true
-                    }
                 },
             ).also { it.items = d.cont }
             col.addView(rv)

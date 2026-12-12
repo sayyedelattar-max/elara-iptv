@@ -70,6 +70,11 @@ val EN: Map<String, String> = mapOf(
     "form.test" to "Test connection", "form.testing" to "Testing…",
     "theme.preset" to "Theme", "set.listKey" to "Key that opens the channel list", "key.left" to "Left", "key.right" to "Right", "key.ok" to "OK",
     "hm.expires" to "Subscription ends %s", "epg.now" to "Now", "epg.next" to "Next",
+    "cat.edit" to "Edit categories", "menu.more" to "More…",
+    "set.style" to "Layout", "style.vivid" to "Colourful (tabs on top)", "style.apple" to "Apple (sidebar)",
+    "set.remote" to "Phone remote", "set.remoteUse" to "Control this TV from a phone", "set.remoteAddress" to "Open this address on the phone",
+    "set.remotePin" to "PIN (press OK for a new one)",
+    "set.remoteHint" to "On the same Wi-Fi, open the address in the browser of any phone (iPhone or Android), enter the PIN, and use it as a remote. It also types text into the box selected on the TV, Arabic included.",
 )
 
 val AR: Map<String, String> = mapOf(
@@ -142,4 +147,9 @@ val AR: Map<String, String> = mapOf(
     "form.test" to "اختبار الاتصال", "form.testing" to "جارٍ الاختبار…",
     "theme.preset" to "السمة", "set.listKey" to "زر فتح قائمة القنوات", "key.left" to "يسار", "key.right" to "يمين", "key.ok" to "OK",
     "hm.expires" to "ينتهي الاشتراك في %s", "epg.now" to "الآن", "epg.next" to "التالي",
+    "cat.edit" to "تعديل الأقسام", "menu.more" to "المزيد…",
+    "set.style" to "التخطيط", "style.vivid" to "ملوّن (التبويبات بالأعلى)", "style.apple" to "Apple (شريط جانبي)",
+    "set.remote" to "ريموت الموبايل", "set.remoteUse" to "التحكم في التلفزيون من الموبايل", "set.remoteAddress" to "افتح هذا العنوان على الموبايل",
+    "set.remotePin" to "الرمز (اضغط OK لرمز جديد)",
+    "set.remoteHint" to "على نفس شبكة الواي فاي، افتح العنوان في متصفح أي موبايل (آيفون أو أندرويد)، أدخل الرمز، واستخدمه كريموت. ويكتب كمان نصاً داخل الخانة المحددة على التلفزيون، بالعربي أيضاً.",
 )

@@ -28,6 +28,9 @@ interface Screen {
 
     /** Gets every key first; return true to keep it from the rest of the app (used while moving a channel). */
     fun onKey(e: android.view.KeyEvent): Boolean = false
+
+    /** The Menu key (or the visible options button): actions for what the remote is on. */
+    fun onMenuKey(): Boolean = false
 }
 
 object Sys {

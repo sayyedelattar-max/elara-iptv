@@ -32,7 +32,6 @@ class CatRow(a: android.content.Context) : LinearLayout(a) {
         addView(count, lp(-2, -2).m(10, 0, 0, 0))
         isFocusable = true
         isClickable = true
-        isLongClickable = true
         setOnFocusChangeListener { _, f -> paint(f) }
         paint(false)
     }
@@ -102,7 +101,6 @@ class ChannelRow(private val a: android.content.Context) : LinearLayout(a) {
         addView(tag, lp(-2, -2).m(10, 0, 0, 0))
         addView(star, lp(u(24), u(24)).m(12, 0, 4, 0))
         isClickable = true
-        isLongClickable = true
         liftOnFocus(1.02f) { paint(it); if (it) Ambient.focus(title, img); focusCb?.invoke(it) }
         paint(false)
     }
@@ -159,6 +157,7 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
     private val countText = label(a, "", 16, C.MUTED)
     private val sortPill = Pill(a, "", true, 16)
     private val viewPill = Pill(a, "", true, 16)
+    private val editPill = Pill(a, L.t("cat.edit"), true, 16)
     private val contentRv = RecyclerView(a)
     private val message = label(a, "", 20, C.MUTED)
     private val cta = Pill(a, L.t("home.add"), true, 22)
@@ -204,7 +203,6 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
                 if (f) { stopPreview(); pending.idx = pos; Bg.cancel(pending); Bg.later(260, pending) }
             }
             r.setOnClickListener { Bg.cancel(pending); select(pos); focusContent() }
-            r.setOnLongClickListener { catMenu(c); true }
         },
     )
 
@@ -215,9 +213,8 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
             val p = pl ?: return@ListAdapter
             r.bind(pos, row, p, Lists.isFav(row, favs))
             r.setMoving(pos == moving)
-            r.focusCb = { f -> if (f) onRowFocus(row) }
+            r.focusCb = { f -> if (f) onRowFocus(row, pos) }
             r.setOnClickListener { if (moving >= 0) endMove(true) else playRow(row) }
-            r.setOnLongClickListener { if (moving < 0) rowMenu(row, pos, r); true }
         },
     )
 
@@ -227,7 +224,7 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
             val p = v as Poster
             p.bind(item.title, item.img)
             p.setOnClickListener { open(item) }
-            p.setOnLongClickListener { itemMenu(item); true }
+            p.tag = item
         },
     )
 
@@ -253,6 +250,8 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
         head.setPadding(u(24), u(4), u(24), u(4))
         head.addView(header, lp(0, -2).also { it.weight = 1f })
         head.addView(countText, lp(-2, -2).m(0, 0, 14, 0))
+        editPill.setOnClickListener { cats.getOrNull(selected)?.let { catMenu(it) } }
+        head.addView(editPill, lp(-2, -2).m(0, 0, 8, 0))
         if (kind == LIVE) {
             head.addView(sortPill, lp(-2, -2).m(0, 0, 8, 0))
             head.addView(viewPill, lp(-2, -2))
@@ -299,6 +298,8 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
         pane?.let { pn ->
             root.addView(pn, lp(u(400), -1).m(8, 0, 0, 0))
             pn.onPick = { row, v -> pickFromPane(row, v) }
+            pn.onFav = { row -> toggleFav(row, null); showPane(row) }
+            pn.onMore = { row -> rowMenu(row, focusedPos, null) }
             preview = LivePreview(a, pn.surface) { pn.previewShown() }
         }
         updatePills()
@@ -422,7 +423,12 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
 
     // ------------------------------------------------------------------ side pane
 
-    private fun onRowFocus(row: Row) {
+    private var focusedRow: Row? = null
+    private var focusedPos = -1
+
+    private fun onRowFocus(row: Row, pos: Int) {
+        focusedRow = row
+        focusedPos = pos
         paneRun.row = row
         Bg.cancel(paneRun)
         Bg.later(120, paneRun)
@@ -488,7 +494,7 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
         if (selectedId == Lists.FAV) select(selected)
     }
 
-    private fun rowMenu(row: Row, pos: Int, r: ChannelRow) {
+    private fun rowMenu(row: Row, pos: Int, r: ChannelRow?) {
         val p = pl ?: return
         val labels = ArrayList<String>()
         val acts = ArrayList<() -> Unit>()
@@ -508,6 +514,28 @@ class BrowseScreen(private val a: MainActivity, private val kind: Int) : Screen 
             Sys.toast(a, L.t(if (now) "fav.added" else "fav.removed"))
             if (selectedId == Lists.FAV) select(selected)
         }
+    }
+
+    /** Menu key: actions for the category or channel the remote is on. */
+    override fun onMenuKey(): Boolean {
+        val f = a.currentFocus ?: return false
+        if (catRv.hasFocus()) {
+            var v: View? = f
+            while (v != null && v.parent !== catRv) v = v.parent as? View
+            val pos = if (v == null) -1 else catRv.getChildAdapterPosition(v)
+            cats.getOrNull(pos)?.let { catMenu(it); return true }
+        }
+        if (contentRv.hasFocus() && kind == LIVE) {
+            val row = focusedRow ?: return false
+            rowMenu(row, focusedPos, contentRv.findViewHolderForAdapterPosition(focusedPos)?.itemView as? ChannelRow)
+            return true
+        }
+        if (contentRv.hasFocus()) {
+            var v: View? = f
+            while (v != null && v.parent !== contentRv) v = v.parent as? View
+            (v?.tag as? Item)?.let { itemMenu(it); return true }
+        }
+        return false
     }
 
     // ---- moving a channel inside the list (order "Mine")

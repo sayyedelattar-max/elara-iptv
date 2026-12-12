@@ -117,9 +117,12 @@ fun spacer(ctx: Context, h: Number): View {
     return v
 }
 
+/** Something in the navigation that can show "this is the open page". */
+interface Selectable { var selectedLook: Boolean }
+
 /** A rounded button: grey at rest, white with dark text when focused. */
-class Pill(ctx: Context, text: String, private val primary: Boolean = false, size: Number = 20) : TextView(ctx) {
-    var selectedLook = false
+class Pill(ctx: Context, text: String, private val primary: Boolean = false, size: Number = 20) : TextView(ctx), Selectable {
+    override var selectedLook = false
         set(v) { field = v; paint(hasFocus()) }
 
     init {
@@ -144,6 +147,33 @@ class Pill(ctx: Context, text: String, private val primary: Boolean = false, siz
     }
 }
 
+/** A row of the sidebar (Apple style): icon and name; the open page is filled with the accent colour. */
+class NavRow(ctx: Context, iconKind: Int, text: String) : LinearLayout(ctx), Selectable {
+    private val ic = IconView(ctx, iconKind, C.MUTED)
+    private val t = label(ctx, text, 20, C.MUTED, true)
+    override var selectedLook = false
+        set(v) { field = v; paint(hasFocus()) }
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(u(16), 0, u(16), 0)
+        addView(ic, LinearLayout.LayoutParams(u(26), u(26)).also { it.setMargins(0, 0, u(14), 0) })
+        addView(t)
+        isClickable = true
+        liftOnFocus(1.03f) { paint(it) }
+        paint(false)
+    }
+
+    private fun paint(f: Boolean) {
+        when {
+            f -> { background = glassFocus(12); t.setTextColor(C.TEXT); ic.set(ic.kind, C.TEXT) }
+            selectedLook -> { background = rr((C.ACCENT and 0x00FFFFFF) or 0xB8000000.toInt(), 12); t.setTextColor(0xFFFFFFFF.toInt()); ic.set(ic.kind, 0xFFFFFFFF.toInt()) }
+            else -> { background = rr(Color.TRANSPARENT, 12); t.setTextColor(C.MUTED); ic.set(ic.kind, C.MUTED) }
+        }
+    }
+}
+
 /** Vector-style icons drawn with a Canvas, so nothing depends on fonts or image files. */
 object Icons {
     const val LIVE = 0
@@ -159,6 +189,8 @@ object Icons {
     const val EYE_OFF = 10
     const val CHECK = 11
     const val STAR_FILLED = 12
+    const val HOME = 13
+    const val MORE = 14
 
     fun draw(c: Canvas, kind: Int, s: Float, p: Paint) {
         p.strokeWidth = s * 0.085f
@@ -229,6 +261,8 @@ object Icons {
                 c.drawCircle(0.5f * s, 0.5f * s, 0.1f * s, p); line(0.14f, 0.86f, 0.86f, 0.14f)
             }
             CHECK -> { line(0.16f, 0.52f, 0.4f, 0.76f); line(0.4f, 0.76f, 0.86f, 0.26f) }
+            HOME -> { poly(0.1f, 0.48f, 0.5f, 0.12f, 0.9f, 0.48f); line(0.2f, 0.44f, 0.2f, 0.86f); line(0.8f, 0.44f, 0.8f, 0.86f); line(0.2f, 0.86f, 0.8f, 0.86f); rect(0.4f, 0.58f, 0.6f, 0.86f, 0.04f) }
+            MORE -> { c.drawCircle(0.2f * s, 0.5f * s, 0.07f * s, p); c.drawCircle(0.5f * s, 0.5f * s, 0.07f * s, p); c.drawCircle(0.8f * s, 0.5f * s, 0.07f * s, p) }
         }
     }
 }

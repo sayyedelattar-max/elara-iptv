@@ -76,6 +76,10 @@ class LivePane(private val a: MainActivity) : LinearLayout(a) {
     private val hint = label(a, L.t("pane.hint"), 14, C.MUTED)
     private var row: Row? = null
     var onPick: ((Row, Variant?) -> Unit)? = null
+    var onFav: ((Row) -> Unit)? = null
+    var onMore: ((Row) -> Unit)? = null
+    private val favBtn = Pill(a, "", true, 15)
+    private val moreBtn = Pill(a, L.t("menu.more"), true, 15)
 
     private val qAdapter = ListAdapter<Variant?>(
         make = { CatRow(a) },
@@ -128,6 +132,14 @@ class LivePane(private val a: MainActivity) : LinearLayout(a) {
         addView(qRv, lp(-1, -2))
         hint.visibility = View.GONE
         addView(hint, lp(-1, -2).m(4, 12, 4, 0))
+        val buttons = LinearLayout(a)
+        buttons.orientation = HORIZONTAL
+        buttons.clipChildren = false
+        buttons.addView(favBtn, lp(-2, -2).m(0, 0, 8, 0))
+        buttons.addView(moreBtn)
+        favBtn.setOnClickListener { row?.let { onFav?.invoke(it) } }
+        moreBtn.setOnClickListener { row?.let { onMore?.invoke(it) } }
+        addView(buttons, lp(-2, -2).m(0, 14, 0, 0))
     }
 
     /** Shows the channel the remote is on. */
@@ -148,6 +160,7 @@ class LivePane(private val a: MainActivity) : LinearLayout(a) {
             return
         }
         val v = r.pick(pl.id)
+        favBtn.text = L.t(if (Lists.isFav(r, Lists.favIds(pl, LIVE))) "menu.unfav" else "menu.fav")
         nameV.text = r.name
         mono.text = initials(r.name)
         mono.visibility = View.VISIBLE

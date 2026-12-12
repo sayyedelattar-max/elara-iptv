@@ -373,12 +373,7 @@ class PlayerActivity : Activity() {
                     closePanel()
                     startCurrent()
                 }
-                r.setOnLongClickListener {
-                    val now = Lists.toggleFav(pl, row, favs)
-                    r.setFav(now)
-                    Sys.toast(this, L.t(if (now) "fav.added" else "fav.removed"))
-                    true
-                }
+                r.tag = row
             },
         ).also { it.items = panelRows }
     }
@@ -737,6 +732,19 @@ class PlayerActivity : Activity() {
             val k = e.keyCode
             val nav = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT ||
                 k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+            if (k == KeyEvent.KEYCODE_MENU) {
+                // Menu on a channel in the list: star / unstar it
+                if (e.action == KeyEvent.ACTION_DOWN) {
+                    val cv = currentFocus
+                    val row = cv?.tag as? Row
+                    if (row != null) {
+                        val now = Lists.toggleFav(pl, row, favs)
+                        (cv as? ChannelRow)?.setFav(now)
+                        Sys.toast(this, L.t(if (now) "fav.added" else "fav.removed"))
+                    }
+                }
+                return true
+            }
             if (nav && currentFocus == null) {
                 // focus was lost: go back to the playing channel instead of letting Android pick the first category
                 if (e.action == KeyEvent.ACTION_DOWN) focusPanelRow(panelRows.indexOfFirst { it.key == currentRow()?.key }.coerceAtLeast(0), 0)
@@ -819,6 +827,7 @@ class PlayerActivity : Activity() {
         super.onStart()
         if (!::pl.isInitialized) return
         immersive()
+        Foreground.set(this)
         Bg.later(0, ticker)
         if (player == null && ::pl.isInitialized && (rows.isNotEmpty() || queue.isNotEmpty())) {
             if (!live) startMs = curStart
@@ -827,6 +836,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onStop() {
+        Foreground.clear(this)
         if (!::pl.isInitialized) {
             super.onStop()
             return

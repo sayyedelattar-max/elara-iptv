@@ -15,3 +15,7 @@ No web view: video is decoded by the TV's own decoder, the interface is drawn na
 - Add playlist > Test connection: step-by-step report (DNS, connection, answer) to find why a server does not respond.
 - The connection retries by itself: IPv4 address, other DNS (Cloudflare/Google), and without compression.
 - Themes: Aurora (default), Midnight, Sunset, Emerald, Rose, or Graphite (grey you tint yourself).
+- Two layouts: colourful (tabs on top) or Apple (sidebar, graphite + blue), in Settings > Appearance > Layout.
+- OK is never a long-press key. Extra actions: Menu key, or the visible buttons (Edit categories, Favourite, More).
+- Phone remote (Settings > Phone remote): the TV serves a web remote on port 8765; any phone opens it in a browser, enters the PIN, and can type text (Arabic too). The TV also advertises `_elara-remote._tcp` so a native phone app can find it.
+- The product name lives in `AppInfo.NAME` (Core.kt) and the launcher label in AndroidManifest.xml.

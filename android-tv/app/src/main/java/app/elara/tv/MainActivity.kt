@@ -26,7 +26,7 @@ class MainActivity : Activity() {
     private lateinit var mute: IconView
     private lateinit var clock: TextView
     private lateinit var syncLabel: TextView
-    private val tabViews = ArrayList<Pill>()
+    private val tabViews = ArrayList<View>()
     private val screens = arrayOfNulls<Screen>(6)
     private var current = -1
     private val overlays = ArrayList<Screen>()
@@ -64,6 +64,7 @@ class MainActivity : Activity() {
         show(start)
         Repo.addListener(repoListener)
         Repo.refreshIfStale()
+        if (Prefs.remoteOn) RemoteBridge.start(this)
     }
 
     override fun onDestroy() {
@@ -79,22 +80,67 @@ class MainActivity : Activity() {
         if (overlays.isEmpty()) screens[current]?.onShow() else overlays.last().onShow()
         Bg.cancel(fixFocus)
         Bg.later(300, fixFocus)
+        Foreground.set(this)
     }
 
     override fun onPause() {
+        Foreground.clear(this)
         screens.getOrNull(current)?.onPause()
         Bg.cancel(ticker)
         super.onPause()
+    }
+
+    private val navIcons = intArrayOf(Icons.HOME, Icons.LIVE, Icons.MOVIE, Icons.SERIES, Icons.SEARCH, Icons.SETTINGS)
+
+    /** Wires one navigation item: moving along the bar shows that page, OK opens it and goes into it. */
+    private fun wireTab(i: Int, v: View) {
+        val prev = v.onFocusChangeListener
+        v.setOnFocusChangeListener { x, has ->
+            prev.onFocusChange(x, has)
+            val now = SystemClock.uptimeMillis()
+            if (!has) {
+                lastTabBlur = now
+            } else if (now - lastTabBlur < 150) {
+                // moving along the bar: show that page. Arriving from the page itself does nothing, so going up
+                // (or sideways) into the bar never throws the viewer onto another page by itself.
+                Bg.cancel(tabSwitch)
+                tabSwitch.target = i
+                Bg.later(320, tabSwitch)
+            } else {
+                Bg.cancel(tabSwitch)
+            }
+        }
+        v.setOnClickListener {
+            Bg.cancel(tabSwitch)
+            show(i)
+            screens[i]?.focusFirst()
+        }
+        tabViews.add(v)
+    }
+
+    private fun statusViews() {
+        syncLabel = label(this, "", 15, C.MUTED)
+        syncLabel.visibility = View.GONE
+        mute = icon(this, Icons.MUTE, 30, C.RED)
+        mute.visibility = View.GONE
+        clock = label(this, "", 20, C.MUTED, true)
     }
 
     private fun build() {
         root = FrameLayout(this)
         root.background = Backdrop()
         main = LinearLayout(this)
-        main.orientation = LinearLayout.VERTICAL
+        content = FrameLayout(this)
+        content.clipChildren = false
+        statusViews()
+        if (Prefs.style == 1) buildSidebar() else buildTopBar()
         root.addView(main, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+        root.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+    }
 
-        // top bar: logo | tabs | status
+    private fun buildTopBar() {
+        main.orientation = LinearLayout.VERTICAL
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
@@ -103,7 +149,7 @@ class MainActivity : Activity() {
 
         val start = LinearLayout(this)
         start.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        start.addView(label(this, "Elara", 26, C.TEXT, true))
+        start.addView(label(this, AppInfo.NAME, 26, C.TEXT, true))
         bar.addView(start, lp(0, -2).also { it.weight = 1f })
 
         val tabs = LinearLayout(this)
@@ -111,49 +157,43 @@ class MainActivity : Activity() {
         tabs.clipChildren = false
         for (i in tabKeys.indices) {
             val p = Pill(this, L.t(tabKeys[i]), false, 20)
-            val prev = p.onFocusChangeListener
-            p.setOnFocusChangeListener { v, has ->
-                prev.onFocusChange(v, has)
-                val now = SystemClock.uptimeMillis()
-                if (!has) {
-                    lastTabBlur = now
-                } else if (now - lastTabBlur < 150) {
-                    // moving sideways along the bar: show that page. Arriving from the page below does nothing,
-                    // so going up never throws the viewer onto another page by itself.
-                    Bg.cancel(tabSwitch)
-                    tabSwitch.target = i
-                    Bg.later(320, tabSwitch)
-                } else {
-                    Bg.cancel(tabSwitch)
-                }
-            }
-            p.setOnClickListener {
-                Bg.cancel(tabSwitch)
-                show(i)
-                screens[i]?.focusFirst()
-            }
-            tabViews.add(p)
+            wireTab(i, p)
             tabs.addView(p, lp(-2, -2).m(4, 0, 4, 0))
         }
         bar.addView(tabs, lp(-2, -2))
 
         val end = LinearLayout(this)
         end.gravity = Gravity.CENTER_VERTICAL or Gravity.END
-        syncLabel = label(this, "", 15, C.MUTED)
-        syncLabel.visibility = View.GONE
         end.addView(syncLabel, lp(-2, -2).m(0, 0, 18, 0))
-        mute = icon(this, Icons.MUTE, 30, C.RED)
-        mute.visibility = View.GONE
         end.addView(mute, lp(u(30), u(30)).m(0, 0, 16, 0))
-        clock = label(this, "", 20, C.MUTED, true)
         end.addView(clock)
         bar.addView(end, lp(0, -2).also { it.weight = 1f })
-
-        content = FrameLayout(this)
-        content.clipChildren = false
         main.addView(content, lp(-1, 0).also { it.weight = 1f })
-        setContentView(root)
-        root.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+    }
+
+    /** Apple TV / macOS style: a translucent sidebar on the start side, the page beside it. */
+    private fun buildSidebar() {
+        main.orientation = LinearLayout.HORIZONTAL
+        val side = LinearLayout(this)
+        side.orientation = LinearLayout.VERTICAL
+        side.setPadding(u(22), u(34), u(22), u(26))
+        side.background = rr(0x26000000, 0, 0, 0)
+        side.addView(label(this, AppInfo.NAME, 30, C.TEXT, true), lp(-2, -2).m(10, 0, 0, 22))
+        for (i in tabKeys.indices) {
+            val r = NavRow(this, navIcons[i], L.t(tabKeys[i]))
+            wireTab(i, r)
+            side.addView(r, lp(-1, u(52)).m(0, 0, 0, 6))
+        }
+        side.addView(View(this), lp(1, 0).also { it.weight = 1f })
+        syncLabel.maxLines = 2
+        side.addView(syncLabel, lp(-1, -2).m(10, 0, 0, 10))
+        val foot = LinearLayout(this)
+        foot.gravity = Gravity.CENTER_VERTICAL
+        foot.addView(clock)
+        foot.addView(mute, lp(u(28), u(28)).m(14, 0, 0, 0))
+        side.addView(foot, lp(-1, -2).m(10, 0, 0, 0))
+        main.addView(side, lp(u(256), -1))
+        main.addView(content, lp(0, -1).also { it.weight = 1f })
     }
 
     private fun screenFor(i: Int): Screen = screens[i] ?: when (i) {
@@ -174,7 +214,7 @@ class MainActivity : Activity() {
         val s = screenFor(i)
         content.addView(s.view, FrameLayout.LayoutParams(-1, -1))
         appear(s.view)
-        tabViews.forEachIndexed { idx, p -> p.selectedLook = idx == i }
+        tabViews.forEachIndexed { idx, p -> (p as? Selectable)?.selectedLook = idx == i }
         s.onShow()
     }
 
@@ -257,6 +297,11 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val top: Screen? = if (overlays.isNotEmpty()) overlays.last() else screens.getOrNull(current)
+        // Some remotes send another "confirm" key (Numpad Enter, A, Select); the old Android stack only clicks on OK / Enter.
+        if (e.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || e.keyCode == KeyEvent.KEYCODE_BUTTON_A || e.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            return dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_DPAD_CENTER, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source))
+        }
+        if (e.keyCode == KeyEvent.KEYCODE_MENU && e.action == KeyEvent.ACTION_DOWN && top?.onMenuKey() == true) return true
         if (top?.onKey(e) == true) return true
         if (currentFocus != null) swallowed = 0
         if (e.action == KeyEvent.ACTION_DOWN && isNav(e.keyCode)) lastNavKeyAt = SystemClock.uptimeMillis()

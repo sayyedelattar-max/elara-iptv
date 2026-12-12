@@ -24,7 +24,9 @@ object Theme {
         Preset(0xFF7A1F5C.toInt(), 0xFF5A1670.toInt(), 0xFF2B1260.toInt(), 0xFFFF7A59.toInt(), 0xFFFFC857.toInt(), 0xFFFFC9A8.toInt()), // Sunset
         Preset(0xFF0B5D5A.toInt(), 0xFF0F3D6E.toInt(), 0xFF1B2A63.toInt(), 0xFF2DD4BF.toInt(), 0xFF34D399.toInt(), 0xFFA7F3D0.toInt()), // Emerald
         Preset(0xFF8B1E4A.toInt(), 0xFF4A1A7A.toInt(), 0xFF1F1A5E.toInt(), 0xFFF472B6.toInt(), 0xFFC084FC.toInt(), 0xFFFFC2E0.toInt()), // Rose
+        Preset(0xFF343438.toInt(), 0xFF28282B.toInt(), 0xFF1B1B1E.toInt(), 0xFF0A84FF.toInt(), 0xFF5E5CE6.toInt(), 0xFF0A84FF.toInt()), // Apple
     )
+    const val APPLE = 5
 
     /** Tint colours for Graphite: hue in degrees, or -1 for neutral grey. */
     val HUES = intArrayOf(-1, 210, 185, 150, 45, 18, 340, 275)
